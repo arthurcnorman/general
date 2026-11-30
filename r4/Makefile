@@ -20,7 +20,7 @@ CXX=clang++ -std=c++23 -fconstexpr-steps=0 -fno-color-diagnostics
 #CXX=g++ std=c++23 -fconstexpr-ops-limit=200000000 -fdiagnostics-color=never
 endif
 
-CXXFLAGS=-O0 -g -DDEBUG=1
+CXXFLAGS=-O0 -g -DDEBUG=1 $(X)
 
 .PHONY:	all
 all:	r4
@@ -36,7 +36,7 @@ release:	r4
 # for changes there that do not impact it. The file "codepoints.cpp"
 # uses *.names which provide tabulation of names for characters.
 #
-SOURCES =	r4.cpp uniconv.cpp keymap.cpp generated.cpp
+SOURCES =	r4.cpp uniconv.cpp keymap.cpp
 
 LOOKUP =	codepoints.cpp
 
@@ -44,21 +44,15 @@ DATA =		adobe.names combining.names html.names my.names \
 		tex.names unicode.names
 
 
-OBJECTS=$(SOURCES:.cpp=.o)
+OBJECTS=$(SOURCES:.cpp=.o) $(LOOKUP:.cpp=.o)
 ASMFILES=$(SOURCES:.cpp=.s) $(LOOKUP:.cpp=.s)
 
 
 r4:	$(OBJECTS)
 	$(CXX) $(CXXFLAGS) $(OBJECTS) -l ncursesw -o r4
 
-generated.cpp:	./generate
-	./generate
-
-./generate:	generate.cpp codepoints.o
-	$(CXX) $(CXXFLAGS) generate.cpp codepoints.o -o generate
-
-testcode:	testcode.cpp generated.o
-	$(CXX) $(CXXFLAGS) -O0 -g testcode.cpp generated.o -o testcode
+testcode:	testcode.cpp codepoints.o
+	$(CXX) $(CXXFLAGS) -O0 -g testcode.cpp codepoints.o -o testcode
 
 $(SOURCES:.cpp=.o):	%.o:	 %.cpp r4.h cuckoo.h
 	$(CXX) $(CXXFLAGS) -c $< -o $@
@@ -104,3 +98,12 @@ r4.tgz:	Makefile r4.h $(SOURCES) $(LOOKUP) $(DATA)
 	tar cvfz r4.tgz Makefile r4.h $(SOURCES)
 
 # end of Makefile
+
+
+
+generated.cpp:	./generate
+	./generate
+
+./generate:	generate.cpp codepoints.o
+	$(CXX) $(CXXFLAGS) generate.cpp codepoints.o -o generate
+

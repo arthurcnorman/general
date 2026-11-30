@@ -44,6 +44,8 @@
 #include <algorithm>
 #include <initializer_list>
 
+using std::uint32_t;
+
 // To advise me (at compile time) whether the hash tables I use here
 // have been set up I want a "static_warn" that should behave in a
 // way rather like "static_assert" save that it generates a warning
@@ -69,7 +71,6 @@ bool preprocessor_concatenate1(warfningbool_, __COUNTER__) = \
 (warning \
 <condition>(), false);
 
-
 // This provides something that behaves rather like
 // unordered_map<const char*, uint32_t> but has the special feature
 // that I can initialise it as a constexpr and have a static map
@@ -87,9 +88,9 @@ bool preprocessor_concatenate1(warfningbool_, __COUNTER__) = \
 // data I set up.
 //
 // When I map from a name to a codepoint the codepoint will use the low
-// 21 bits of the uint32_t result I hand back. That is because the largest
-// valid codepoint is 0x0010ffff. There are two extra bits of information
-// I pack into the higher bits.
+// 21 bits of the uint32_t result I hand back. That is because the
+// largest valid codepoint is 0x0010ffff. There is extra information I
+// pack into the higher bits.
 // If the character concerned is a combining one (or a variant selector)
 // I will set the top bit 0x80000000. Knowing that classification is
 // used so that when I get a simple character followed by a combining mark
@@ -100,14 +101,32 @@ bool preprocessor_concatenate1(warfningbool_, __COUNTER__) = \
 // few distinct marks are used there, So I record thise cases with the
 // base character in the low 21 bits and one of the following in some
 // higher bits:
-#define macron_below        0x01000000  // U+0331
-#define double_low_line     0x02000000  // U+0333
-#define long_solidus        0x03000000  // U+0338
-#define long_vertical_bar   0x04000000  // U+20d2
-#define reverse_solidus     0x05000000  // U+20e5
-#define variation           0x06000000  // U+fe00
+inline const uint32_t html_bits           = 0x0f000000;
+inline const uint32_t macron_below        = 0x01000000;  // U+0331
+inline const uint32_t double_low_line     = 0x02000000;  // U+0333
+inline const uint32_t long_solidus        = 0x03000000;  // U+0338
+inline const uint32_t long_vertical_bar   = 0x04000000;  // U+20d2
+inline const uint32_t reverse_solidus     = 0x05000000;  // U+20e5
+inline const uint32_t variation           = 0x06000000;  // U+fe00
 
-template<size_t N>
+// The template parameter here has to be selected so that the hashing
+// succeeds. If it does not then compile-time warnings are issued.
+// If any of the *.names files are changed the value here may need
+// to be updated. And in extreme cases it could ne beneficial to alter
+// the hash functions used...
+//
+// It can be expected that with the smallest viable value used here that
+// the main hash table will have an occupancy of close to 90%.
+
+#ifndef SIZE
+#define SIZE 46990
+#endif
+
+#ifndef HSIZE
+#define HSIZE 91
+#endif
+
+template<size_t N=SIZE, size_t HTML_N=HSIZE>
 class CuckooMap
 {
 public:
@@ -123,7 +142,7 @@ public:
 // I will also like M to be prime. Doing so makes taking the remainder
 // by M a bit more liable to leave uniform distributions maybe, so the
 // value as derived above is rounded up to the next prime.
-
+//
     static const constexpr size_t M =
         ([]()
         {   size_t p = ((10*N)/27) | 1;
@@ -135,13 +154,25 @@ public:
             }
             return p;
         })();
+    static constexpr size_t html_N = HTML_N;
+    static constexpr const std::uint64_t hash_multiplier = 0x9e3779b97f4a7c13;
+    bool OK1=true, OK2=true;
+    static constexpr const size_t table_capacity = 3*M;
+    size_t count_of_stored = 0; // Number of items stored in the table.
+    size_t count_of_intstored = 0;
+    size_t max_probes = 0;      // Max probes used in any insertion.
+    size_t max_intprobes = 0;
+
+    size_t              html_count = 0;
+    const char*         html_names[HTML_N] = {nullptr};
+    std::uint16_t       html_codes[HTML_N][2] = {{0, 0}};
 
 // Any input string that hashed to h0, h1 and h2 (3 notionally independent
 // hash values) will be places at key[0][h0], key[1][h1] or key[2][h2].
     const char* key[3][M] = {nullptr};
     uint32_t    val[3][M] = {-1U};
 
-// I then have a similary structured cuckoo hash table from uint32 keys
+// I then have a similary structured cuckoo hash table from std::uint32 keys
 // to unt32_t values. and also a simple table of strings.
 // The integer values returned by hashing are treated as having 20 low bits
 // that are an index into the tables of names (I will not have
@@ -159,18 +190,9 @@ public:
     static constexpr int nlengths = 30;
     uint32_t    namelenp[nlengths] = {0};
 
-    std::uint64_t hash_multiplier = 0x9e3779b97f4a7c13;
-    bool OK1 = true, OK2 = true;
-    size_t table_capacity = 3*M;
-    size_t count_of_stored = 0; // Number of items stored in the table.
-    size_t count_of_intstored = 0;
-    size_t max_probes = 0;      // Max probes used in any insertion.
-    size_t max_intprobes = 0;
-
 // Construct a map from an initialiser list.
-
     constexpr CuckooMap(std::initializer_list<
-                            std::pair<std::uint32_t, const char*>> ss)
+                            std::pair<uint32_t, const char*>> ss)
     {
 // I will first initialise the table to be empty.
         count_of_stored = 0;
@@ -185,12 +207,49 @@ public:
         }
         for (size_t i=0; i<3*M; i++)
             names[i] = alphanames[i] = nullptr;
+        for (size_t i=0; i<HTML_N; i++)
+        {   html_names[i] = nullptr;
+            html_codes[i][0] = html_codes[i][1] = 0;
+        }
 // Then insert all the data from the initializer_list.
         for (auto s : ss)
         {   if (OK1)
-            {   insert(s.second, s.first);
-                names[count_of_stored] = s.second;
-                alphanames[count_of_stored++] = s.second;
+            {   uint32_t code = s.first;
+                if ((code & html_bits) != 0) // A special HTML entity!
+                {   html_names[html_count] = s.second;
+                    html_codes[html_count][0] = code & 0xffff;
+// Here I decode from the packed form in my initialiser list to the pair of
+// 16-bit characters that these particular entities use to be rendered.
+                    switch (code & html_bits)
+                    {
+                    default:
+                    case macron_below:
+                        html_codes[html_count][1] = 0x331;
+                        break;
+                    case double_low_line:
+                        html_codes[html_count][1] = 0x333;
+                        break;
+                    case long_solidus:
+                        html_codes[html_count][1] = 0x338;
+                        break;
+                    case long_vertical_bar:
+                        html_codes[html_count][1] = 0x20d2;
+                        break;
+                    case reverse_solidus:
+                        html_codes[html_count][1] = 0x20e5;
+                        break;
+                    case variation:
+                        html_codes[html_count][1] = 0xfe00;
+                        break;
+                    }
+                    html_count++;
+                    if (html_count >= HTML_N) html_count = HTML_N-1;
+                }
+                else
+                {   insert(s.second, code);
+                    names[count_of_stored] = s.second;
+                    alphanames[count_of_stored++] = s.second;
+                }
             }
         }
 // It could be that with bad luck and the particular hash function in
@@ -201,8 +260,9 @@ public:
 // fixed data that I am working with that seems OK.
 //
 // I sort the table of names using their codepoint as key. The exzact
-// ordering here is uuunimportant. What matters is that when several names
+// ordering here is unimportant. What matters is that when several names
 // all refer to a single codepoint that they end up clustered together.
+
         std::sort(std::begin(names), std::end(names),
                   [this](const char* a, const char* b)
                   {   return a == nullptr ? false :
@@ -215,8 +275,8 @@ public:
 // a block of k names starts at position p in the table and all those
 // correspond to codepoint c. I will insert a record in the intkey/intval
 // table that maps c onto a tuple {k, p}. Well I will pack this tuple in
-// a single uint32_t using 11 bits for k and 20 for p. That allows for up to
-// about a million names (way more that I have) and 2048 aliases (again
+// a single uint32_t using 11 bits for k and 20 for p. That allows for
+// up to about a million names (way more that I have) and 2048 aliases (again
 // extremely generous). The top bit tags whether the code is a combining
 // mark.
         size_t p = 0;
@@ -302,8 +362,8 @@ public:
         return *b == 0;
     }
 
-    constexpr uint64_t hash1(const char* s) const
-    {   uint64_t r = 1;
+    constexpr std::uint64_t hash1(const char* s) const
+    {   std::uint64_t r = 1;
         while (*s != 0)
         {   r = 257*r + *s++;
         }
@@ -313,7 +373,7 @@ public:
     constexpr void insert(const char* k, uint32_t v)
     {   size_t probes = 0;
         for (size_t i=0;;i=(i+1)%3)
-        {   uint64_t hv = hash1(k);
+        {   std::uint64_t hv = hash1(k);
 // I start with a 64-bit hash value (which is computed rather simply) then
 // derive three smaller values from it. It would be good if they were all
 // independent uniformly distributed. Or close enough to that to work
@@ -349,7 +409,7 @@ public:
 // lookup will return -1U if the string is not present, and as can be
 // seen does at most 3 probes.
     constexpr uint32_t lookup(const char* k) const
-    {   uint64_t hv = hash1(k);
+    {   std::uint64_t hv = hash1(k);
         size_t h1 = hv % M;
         if (key[0][h1] != nullptr &&
             strequal(key[0][h1], k)) return val[0][h1];
@@ -367,7 +427,7 @@ public:
     constexpr void insert(uint32_t k, uint32_t v)
     {   size_t probes = 0;
         for (size_t i=0;;i=(i+1)%3)
-        {   uint64_t hv = k;
+        {   std::uint64_t hv = k;
             hv = hv*hv*k;
             size_t h[3] = {  hv % M,
                              (hv/M) % M,
@@ -391,7 +451,7 @@ public:
     }
 
     constexpr uint32_t lookup(uint32_t k) const
-    {   uint64_t hv = k;
+    {   std::uint64_t hv = k;
         hv=hv*hv*k;
         size_t h1 = hv % M;
         if (intkey[0][h1] == k) return intval[0][h1];
@@ -403,20 +463,6 @@ public:
     }
 };
 
-// The template parameter here has to be selected so that the hashing
-// succeeds. If it does not then compile-time warnings are issued.
-// If any of the *.names files are changed the value here may need
-// to be updated. And in extreme cases it could ne beneficial to alter
-// the hash functions used...
-//
-// It can be expected that with the smallest viable value used here that
-// the main hash table will have an occupancy of close to 90%.
-
-#ifndef SIZE
-#define SIZE 46990
-#endif
-
-extern const CuckooMap<SIZE> codepoints;
+extern const CuckooMap<SIZE, HSIZE> codepoints;
 
 // end of cuckoo.h
-

@@ -84,40 +84,6 @@ enum My_pairs
    fg_mauve
 };
 
-// I am going to want std::unordered_multimap built using all the
-// tables of characters that I have. They are all statically initialised
-// in various separate compilation units and so to be certain that they
-// are ready for when I need them I have to wrap the one here in a
-// class constructor.
-
-// The table here maps from any string of length from 3 to 11 onto the
-// set of all names that start that way.
-
-#if 0
-class Predictions
-{
-public:
-    std::unordered_multimap<std::string, std::string> M;
-    Predictions()
-    {   for (auto m : tables)
-        {   for (auto kv : html_names)
-            {   std::string s = kv.first;
-                for (int len=3; len<12; len++)
-                if (s.length() >= len)
-                    M.insert(std::pair(s.substr(0, len), s));
-            }
-        } 
-    }
-};
-
-// This lets me map any prefix with from 3 to 11 characters into the set
-// of known words that it could start. I will use this to offer hints
-// to the user about what ALT-x might do for them. Note that the function
-// ket F1 is equivalent top ALT-x for this editor.
-
-Predictions P();
-#endif
-
 #include <unistd.h>
 #include <sys/types.h>
 #include <pwd.h>
@@ -129,6 +95,18 @@ const char *homedir =
         if (r == nullptr) r = getpwuid(getuid())->pw_dir;
         if (r == nullptr) r = ".";
         return r; })();
+
+void skip_whitespace(string32& source)
+{   while (source.length() != 0 &&
+           !(sizeof(wchar_t)==2 && source[0]>0xffff) &&
+           std::iswspace((wchar_t)source[0])) source.erase(0, 1);
+    if (source[0] == '#') source.clear();
+}
+
+void moan(const char* msg, std::string line)
+{   std::cerr << msg << "\n" << line << "\n";
+    std::cerr << "bad line in .unicode profile will be ignored\n"; 
+}
 
 R4::R4(const std::string& filename) : filename(filename)
 {
@@ -196,6 +174,21 @@ R4::R4(const std::string& filename) : filename(filename)
     overwriteMode = false;
     count = 0; // So that trying to repeat a search does not do anything.
 
+// html_names lists the names of HTML entities that need to map onto
+// composite unicode. I treat material in there as if it had been in a
+// user ".unicode" file.
+    for (size_t i=0; i<codepoints.html_count; i++)
+    {   const char* name = codepoints.html_names[i];
+        std::uint16_t c1 = codepoints.html_codes[i][0];
+        std::uint16_t c2 = codepoints.html_codes[i][1];
+        cchar_t cch;
+        std::memset(&cch, 0, sizeof(cch));
+        cch.chars[0] = c1;
+        cch.chars[1] = c2;
+        std::uint32_t c = lookup_composite(cch);
+        user_names[name] = c;
+        user_decode.insert(std::pair(c, name));
+    }
     std::string profile_name = std::string(homedir).append("/.unicode");
     std::ifstream profile(profile_name);
     if (profile.is_open())
@@ -203,6 +196,169 @@ R4::R4(const std::string& filename) : filename(filename)
 #ifdef DEBUG
         fprintf(logfile(), "~/.unicode seems to exist\n");
 #endif
+        std::string rawline;
+// The format supported here is simple:
+//   A "#" introduces a comment and it plus the rest of the line will be
+//   ignored. Blank lines are ignored.
+//   Apart from that a line if of the general form
+//       name c1 c2 ...
+//   where "name" is either something that starts with an underscore or
+//   letter and cntinues with underscores or alphanumerics, or it is
+//   is enclosed in '"' marks and between the quotes one writes "\\" for
+//   a single '\' and "\"" for an embedded '"'. No other use of '\' is
+//   accepted.
+//   The codepoint specifiers c1, c2 etc are each hex digits and the values
+//   they represent must be at most 0x0010ffff and must not be in the range
+//   used for surrogates. Or they can use the notation of a single character
+//   enclosed in quote marks. There is no need to use esacpes here so
+//   one could write """ to stand for the double-quote itself, but is
+//   is anticipated that this will usually be used for exotic characters.
+//   c1 must be the code for a normal (ie spacing) character. If there are
+//   any codepoints shown beyond that they must all be for nonspacing
+//   characters, typically combining diacriticals or similar decorations.
+//   The total number of codepoints given must be such that when rendered
+//   using wchar_t the length is at most 6. On systems such as Linux or
+//   macOS where sizeof(wchar_t)=4 this means a total of 6. On Windows where
+//   surrogates must be be used to encode values over 0xffff it is at least
+//   3, but if everything falls with the basic multilingual plane up to
+//   6 may be used.
+//
+//   The effect of a line is that "name" is recorded as being able to be
+//   expanded to the codepoint or codepoint sequence give.
+//   Example:
+//        omega      03c9     # Simple greek letter.
+//        Zcedilla   5a 0327  # Use combinng cedilla with "Z".
+//        teapot     1fad6    # An emoji so you need a font that copes!
+//        "$+"       a3       # a pound (currency) sign given the name $+.
+//                            # for use if your keyboard does not support it.
+//        special    "@"      # In place of '@' put any special char.    
+        uint32_t codes[CCHARW_MAX];
+        while (std::getline(profile, rawline))
+        {   string32 line = L(rawline);
+            cchar_t cc;
+            std::memset(&cc, 0, sizeof(cc));
+            int nchars = 0;
+            skip_whitespace(line);
+            if (line.length() == 0) continue;  // empty line
+            string32 name;
+            if (line[0] == '"')
+            {   line.erase(0, 1);
+                while (line.length() != 0 && line[0] != '"')
+                {   int32_t ch = line[0];
+                    if (ch == '\\')
+                    {   line.erase(0, 1);
+                        if (line.length() == 0) break;
+                        ch = line[0];
+                    }
+                    name.push_back(ch);
+                    line.erase(0, 1);
+                }
+                if (line.length() == 0 || line[0] != '"')
+                {   moan("string not properly terminated",
+                          rawline);
+                    continue;
+                }
+                line.erase(0, 1);
+            }
+            else if (line[0] == '_' ||
+                     (line[0] < 0x7f && std::isalpha(line[0])))
+            {   while (line.length() != 0 &&
+                       line[0] < 0x7f &&
+                       (line[0] == '_' || std::isalnum(line[0])))
+                {   name.push_back(line[0]);
+                    line.erase(0, 1);
+                    continue;
+                }
+            }
+            else
+            {   moan("ill-formed line", rawline);
+                continue;
+            }
+            skip_whitespace(line);
+            if (line.length() == 0)
+            {   moan("no codepoints following a name", rawline);
+                continue;
+            }
+            int32_t val = 0;
+            int codesSoFar = 0;
+            for (;;)
+            {   int32_t ch = line[0];
+                uint32_t code = 0;
+                if (ch == '"')
+                {   if (line.length() < 3 || line[2] != '"')
+                    {   moan("badly specified codepoint", rawline);
+                        break;
+                    }
+                    code = line[1];
+                    if (code > 0x0010ffff ||
+                        (code >= 0xd800 && code < 0xc000))
+                    {   moan("Invalid character given for codepoint", rawline);
+                        break;
+                    }
+                }
+                else
+                {   if (line[0] > 0x7f || !std::isxdigit(line[0]))
+                    {   moan("hex number required", rawline);
+                        break;
+                    }
+                    for (;;)
+                    {   code = 16*code +
+                               (('0' <= ch && ch <= '9') ? (ch - '0') :
+                                ('a' <= ch && ch <= 'f') ? (ch - 'a' + 10) :
+                                ('A' <= ch && ch <= 'F') ? (ch - 'A' + 10) :
+                                (-16*code - 1U));
+                        line.erase(0, 1);
+                        if (line.length() == 0) break;
+                        ch = line[0];
+                        if (ch > 0x7f || !std::isxdigit(ch)) break;
+                        if (code > 0x0010ffff) break;
+                    }
+                    if (code > 0x0010ffff ||
+                        (code >= 0xd800 && code < 0xc000))
+                    {   moan("Invalid hex value for codepoint", rawline);
+                        break;
+                    }
+                }
+                codes[codesSoFar++] = ch;
+            }
+            if (codesSoFar == 0)
+            {   moan("invalid or missing codepoints in definition", rawline);
+                continue;
+            }
+// Now codes holds the codepoint of sequence of same to be used.
+            uint32_t ch;
+            if (codesSoFar == 1) ch = codes[0];
+            else
+            {   cchar_t cch;
+                std::memset(&cch, 0, sizeof(cch));
+                size_t j = 0;
+                for (size_t i=0; i<codesSoFar; i++)
+                {   ch = codes[i];
+                    if (j >= CCHARW_MAX)
+                    {   moan("replacement uses too many bytes", rawline);
+                        break;
+                    }
+                    if (ch <= 0xffff || sizeof(wchar_t)==4)
+                        cch.chars[j++] = ch;
+                    else
+                    {   if (j+1 >= CCHARW_MAX)
+                        {   moan("replacement uses too many bytes", rawline);
+                            break;
+                        }
+                        ch -= 0x10000;
+                        cch.chars[j++] = 0xd800 + (ch>>10);
+                        cch.chars[j++] = 0xdc00 + (ch & 0x3ff);
+                    }
+                }
+                ch = lookup_composite(cch);
+            }
+// I convert the name to utf-8 for the lookup table. This wiill mean I
+// can support things like
+//      "@" c1 c2 c3
+// with @ being exotic.
+            user_names[S(name)] = ch;
+            user_decode.insert(std::pair(ch, S(name).c_str()));
+        }
         profile.close();
     }
 
@@ -242,7 +398,7 @@ void R4::clearLine(int y, int w)
 // (.)     0 octdig* suffix        octal integer
 // (,)     digit* suffix           decimal integer
 // (.)     floating point literal  includ ing hex ones.
-// With all these there can be line-continuation with "\" so that the
+// With all these there can be line-continuation with '\' so that the
 // item is split across two or more lines.
 
 // To mechanise this I will use a finite automaton ane the states
@@ -254,9 +410,9 @@ void R4::clearLine(int y, int w)
 // (.)     slash_star_comment: within balanced comment;
 // (.)     star:               following "/*" we see a "*".
 // (.)     string:             within string.
-// (.)     string_esc:         Within string have just seen a "\"
+// (.)     string_esc:         Within string have just seen a '\'
 // (.)     char:               within character literal.
-// (.)     char_esc:           within character have just seen "\"
+// (.)     char_esc:           within character have just seen '\'
 
 // Here is the transition function for the lexer.
 
@@ -503,7 +659,7 @@ void R4::makeCursorVisible()
     move(cy-wy, cx-wx);
 }
 
-void to_utf8(uint32_t ch, char*& p)
+void to_utf8(std::uint32_t ch, char*& p)
 {   if (ch <= 0x7f) *p++ = ch;
     else if (ch <= 0x7ff)
     {   *p++ = 0xc0 | ((ch >> 6) & 0x1f);
@@ -530,7 +686,7 @@ void to_utf8(uint32_t ch, char*& p)
 // If I am on a machine where wchar_t is 16 bits wode I need to
 // use utf16 encoding. Otherwise nothing much is needed.
 
-void to_utf16(uint32_t ch, wchar_t*& p)
+void to_utf16(std::uint32_t ch, wchar_t*& p)
 {   if (sizeof(wchar_t) == 4)
     {   if (ch <= 0xffff) *p++ = ch;
         else
@@ -548,7 +704,7 @@ void to_utf16(uint32_t ch, wchar_t*& p)
 std::string simple_word(string32 line, int col)
 {   std::string r = "";
     while (col < line.length())
-    {   uint32_t c = line[col++];
+    {   std::uint32_t c = line[col++];
         if (c > 0x7f || (!std::isalnum(c) && c != '_')) break;
         r.push_back((char)c);
     }
@@ -704,7 +860,7 @@ void R4::renderLine(int screeny, int row, string32 line,
     bool inKeyword = false;
     for (col=0; col<line.length(); col++)
     {   move(screeny, 0);
-        uint32_t c = line[col];
+        std::uint32_t c = line[col];
         if (c > 0x7f || !std::isalnum(c)) inKeyword = false;
         enum lexer_state oldstate = state;
         state = lexer_transition(state, c);
@@ -882,7 +1038,51 @@ void R4::renderScreen()
 }
 
 string32 R4::shortcut_line()
-{   return L("1: A  2: B  3: C  4: D  5: E  6: F  7: G  8: H  9: I  10: J  11: K  12: L"); 
+{   for (int i=1; i<=12; i++)
+        function_key_action[i] = -1U;
+    string32 r = L("");
+    int counter = 0;
+    string32 line = cmd_active ? cmd_line : buffer[cy];
+    size_t x = cmd_active ? cmd_cx : cx;
+    const int longest_name = 90;
+    int i = x - longest_name;
+    if (i < 0) i = 0;
+    string32 context = line.substr(i, x-i);
+// That has found the characters leading up to where the cursor is.
+// First see if there are any known character names immediatly leading
+// up to the cursor.
+    string32 w = context;
+    std::uint32_t ch = 0; 
+    while (w.length() != 0)
+    {   ch = lookup_user_name(w);
+        if (ch != -1U && counter < 12)   // Found an exact match
+        {   counter++;
+            function_key_action[counter] = ch;
+        }
+        w.erase(0, 1);
+    }
+    w = context;
+    while (w.length() != 0)
+    {   ch = lookup_name(w);
+        if (ch != -1U && counter < 12)   // Found an exact match
+        {   counter++;
+            function_key_action[counter] = ch;
+        }
+        w.erase(0, 1);
+    }
+    for (int i=1; i<=counter; i++)
+    {   if (i > 9)
+        {   r.push_back('1');
+            r.push_back('0' + i - 10);
+        }
+        else r.push_back('0' + i);
+        r.push_back(':');
+        r.push_back(' ');
+        r.push_back(function_key_action[i]);
+        r.push_back(' ');
+        r.push_back(' ');
+    }
+    return r;
 }
 
 // The selection block is invalid either if one of its endpoints is
@@ -936,9 +1136,9 @@ string32 R4::insertMarks(int y)
     return r;
 }
 
-uint32_t command_character;
+std::uint32_t command_character;
 
-void R4::processKeypress(uint32_t c, bool insert)
+void R4::processKeypress(std::uint32_t c, bool insert)
 {   command_character = c;
 // With ALT or after a menu key ^J, ^K, ^O, ^P, ^Q I will ignore the
 // case of simple letters. So eg ^KX and ^Kx will be treated the same way,
@@ -977,7 +1177,7 @@ int main(int argc, char* argv[])
 
 // Insert a character before the cursor.
 
-void R4::insert_char(uint32_t c)
+void R4::insert_char(std::uint32_t c)
 {   buffer[cy].insert(cx, 1, c);
     display("After inserting char: ", buffer[cy]);
     cx++;
@@ -989,7 +1189,7 @@ void R4::insert_char(uint32_t c)
     normalise(buffer[cy], cx);
 }
 
-void R4::overwrite_char(uint32_t c)
+void R4::overwrite_char(std::uint32_t c)
 {   if (cx == buffer[cy].length())
     {   insert_char(c);
         return;
@@ -1001,14 +1201,14 @@ void R4::overwrite_char(uint32_t c)
     cx++;
 }
 
-void R4::cmd_insert_char(uint32_t c)
+void R4::cmd_insert_char(std::uint32_t c)
 {   cmd_line.insert(cmd_cx, 1, c);
     cmd_cx++;
 // If I just inserted a combining mark I need to tidy up
     normalise(cmd_line, cmd_cx);
 }
 
-void R4::cmd_overwrite_char(uint32_t c)
+void R4::cmd_overwrite_char(std::uint32_t c)
 {   if (cx == cmd_line.length())
     {   cmd_insert_char(c);
         return;
@@ -1028,7 +1228,7 @@ void R4::hideMenu()
 
 void R4::j_menu()
 {   timeout(1000);
-    uint32_t c = mygetch();
+    std::uint32_t c = mygetch();
     timeout(-1);
     if (c != ERR)
     {   processKeypress(c | TAG_J, false);
@@ -1057,7 +1257,7 @@ void R4::j_menu()
 
 void R4::k_menu()
 {   timeout(1000);
-    uint32_t c = mygetch();
+    std::uint32_t c = mygetch();
     timeout(-1);
     if (c != ERR)
     {   processKeypress(c | TAG_K, false);
@@ -1087,7 +1287,7 @@ void R4::k_menu()
 
 void R4::p_menu()
 {   timeout(1000);
-    uint32_t c = mygetch();
+    std::uint32_t c = mygetch();
     timeout(-1);
 // Note tha the insert_char(c) here inserts the character regardless
 // of whether it is a control one or otherwise "odd". So in particular
@@ -1139,7 +1339,7 @@ void R4::p_menu()
 
 void R4::o_menu()
 {   timeout(1000);
-    uint32_t c = mygetch();
+    std::uint32_t c = mygetch();
     timeout(-1);
     if (c != ERR)
     {   processKeypress(c | TAG_O, false);
@@ -1169,7 +1369,7 @@ void R4::o_menu()
 
 void R4::q_menu()
 {   timeout(1000);
-    uint32_t c = mygetch();
+    std::uint32_t c = mygetch();
     timeout(-1);
     if (c != ERR)
     {   processKeypress(c | TAG_Q, false);
@@ -1956,7 +2156,7 @@ void R4::goto_line()
     display("cmd_line=", cmd_line, " cmd_cx=", cmd_cx);
     cmd_active = true;
     renderScreen();
-    uint32_t ch;
+    std::uint32_t ch;
     size_t lineno = 0;
 #pragma message "goto_line needs to be done better"
 // I should read the whold inpout and then turn it into a number.
@@ -2033,7 +2233,7 @@ void R4::find()
     display("cmd_line=", cmd_line, " cmd_cx=", cmd_cx);
     cmd_active = true;
     renderScreen();
-    uint32_t ch;
+    std::uint32_t ch;
     for (;;)
     {   ch = mygetch();
         if (cmd_process(ch)) break;
