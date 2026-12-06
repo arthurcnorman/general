@@ -55,7 +55,7 @@ int main()
               << "  intload=" << (100.0*codepoints.count_of_intstored/codepoints.table_capacity)
               << "  max intprobes=" << codepoints.max_intprobes << "\n";
 
-    std::uint32_t point = codepoints.lookup(0x03b1); 
+    uint32_t point = codepoints.lookup(0x03b1); 
     std::cout << "index for codepoint U+03b1 is " <<std::hex << point << "\n";
     bool combine = point!=-1U && (point & 0x8000000)!=0;
     int count = (point >> 20) & 0x7f;

@@ -41,7 +41,8 @@
 
 #include "cuckoo.h"
 
-using glyphMap = std::unordered_map<std::string, std::uint32_t>;
+using std::uint32_t;
+using glyphMap = std::unordered_map<std::string, uint32_t>;
 
 constexpr const CuckooMap<SIZE, HSIZE> codepoints
 {
@@ -109,7 +110,7 @@ static_warn(codepoints.OK1, "Main mapping from names to codepoints failed");
 static_warn(codepoints.OK2, "Multimap from codepoints to names failed");
 
 glyphMap user_names;
-std::multimap<std::uint32_t, const char*> user_decode;
+std::multimap<uint32_t, const char*> user_decode;
 
 // end of codepoints.cpp
 

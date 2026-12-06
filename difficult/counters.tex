@@ -177,7 +177,7 @@ a single workspace register $D$ but is then
 \begin{verbatim}
   while A!=0 do A--, D++
   while D!=0 do D--, A++, A++
-\end{varbatim}
+\end{verbatim}
 and halving $A$ if it is even amounts to
 \begin{verbatim}
   if A!=0 then
@@ -339,8 +339,8 @@ take the description of a counter machine and optimise it.
 There is another famous challenge-problem assocoiated with counter machines,
 Consider all possible machined with $M$ nodes (and $K$ registers).
 Consider their behaviours when started with all their registers zero.
-Among all of those which one halts and when it does has the
-largest possible value in its first register.
+Among all of those which one halts but only after the longest possible
+number of steps.
 Obviously there can be machines that never halt - perhaps
 the simplest version just increments a register and returns to its
 starting state, so it sits there counting up for ever. Such cases are
@@ -349,33 +349,54 @@ are of concern.
 
 With a truly tiny number of nodes this question is easy to answer. A
 machine with one node plus a stopping one can not do better than to
-make its first node increment its register and transfer to the helt node.
-So the answer there is $1$. An alterative version of the challenge is to
-maximise the number of steps taken before the halt state is reached --
-both versions are remarkably tough. It is plausible that a register
-machine with just 2 registers and only 3 nodes (plus the stopping one)
-can compute for much longer than you would have expected before
-terminating, and I here leave that as a topic for enthusiasts to explore.
+make its first node increment its register and transfer to the halt node.
+So the answer there is $1$. It turns out that there is no great gain to be
+had from considering nachines with more than just two registers,
+The \verb/bbchallenge.org/ web-site reports the following table for the
+most extreme counter machine programs of various sizes:
+\begin{tabular}{cc}
+\toprule
+Machine size &  instruction count \\
+1 & 1 \\
+2 & 3 \\
+3 & 5 \\
+4 & 10 \\
+5 & 24 \\
+6 & 49 \\
+7 & 231 \\
+8 & at least 3394 \\
+9 & at least $9.38 \times 10^565$ \\
+\bottomrule
+\end{tabular}
+and beyond there the numbers get absurdly large. The message to take from
+this is that these machines when limited to have ay most 7 states (plus one
+that halts) may be ``simple'' but beyond that any analysis of what can go on
+becomes really tricky. 
 
-{\em Hmmm - google AI summary for "busiest minsky machine" seems to
-suggest that a 2-register 3-state machine might take thousands of
-steps and then stop. I have not spent time working out what design
-behaves that way and the AI summary feels slightly incomplete and in
-particular does not point me at ``proper'' papers or reports. So I hope that
-somebody better at web search than me can find proper detailed documentation!
-\begin{verbatim}
+It is not just a ``how long might it run for'' question that can raise
+difficuluties here. The rows in the above table from 8 onwards show
+``at least'' rather than an unambiguous number because there remain register
+machine programs where it is not clear whether they will ever tarminate. If
+they do they cab become new record holders. Register machine programs
+that would fit comfortably in a page can encode serious mathematical
+problems in such a way that the termination or otherwise of the register
+machine would imply a proof of the correctness of the mathematical statement.
+Two of the more notable examples of this are for mathematical results
+that have been proved tolerable recently but that were unsolved for vary many
+years despite intensive work on them. A proof of Fermat's Last Theorem
+is equivalent to knowing whether a particular register machine with 85
+instructions and 16 registers would ever halt. The Riemenn Hypothesis bas
+been encoded as a 130 instruction register machine uwing 29 registers. In
+each case anybody feeling that the use of many registers is somehow cheating
+coudl easily re-work those into versions with more instructions but limited
+to using only two registers. The two results cited are probablt two of the
+most famous mathematical problems ever, and are certainly notable for
+the fact that they have both now been resolved. But there are plenty of
+other questions that are still open that can be recast as questions
+about the behaviour of counter machines. So a model of computation that
+starts off by looking pretty trivial is in fact as hard to understand as
+a wide range of the most challenging mathematics that the experts have
+not yet cracked.
 
-https://codegolf.stackexchange.com/questions/279153/
-long-running-section-11-4-minsky-machine
-
-``Rick J. Griffiths in his dissertation in 2003 has adapted
-the busy beaver problem to Minsky's "register machines".
-His program is written in Java.''
-
-and that is a Cambridge Part II dissertation and I may be
-able to find a copy in the Computer Laboratory archives.
-
-\end{verbatim}
-}
 
 

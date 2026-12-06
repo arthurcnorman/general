@@ -32,7 +32,7 @@ It starts with just two simple rewrite rules:
     (((S $f$) $g$) $x$) $\Rightarrow$ (($f$ $x$) ($g$ $x$))
 \end{lstlisting}
 where here the lower case letters are to be viewed as placeholders, so
-for instance \verb+((K rabbit) hat)+ will transform into jusr \verb+rabbit+.
+for instance \verb+((K rabbit) hat)+ will transform into just \verb+rabbit+.
 This was of starting off is known as the use of ``combinators''.
 
 These two rules set up a computational model if you suppose that an input
@@ -133,9 +133,9 @@ For this a function that will take one argument would be written
 as for instance
 \begin{verbatim}
     let applyToSelf f = f f;
-end{verbatim}
+\end{verbatim}
 At the moment we can not use anything other that the formal argument to the
-function and the known names \verb+S+, \verb+K+ \nd \verb+I+ in the body
+function and the known names \verb+S+, \verb+K+ and \verb+I+ in the body
 of the function, so the example here just says ``treat f as a function and
 give it itself as an argument''. Aha this refers back to the quine section
 which may suggest that although this seems a bit odd there may be
@@ -149,7 +149,7 @@ easily via a notation (known as ``abstraction'') that just moves the
 format argument over to the right hand side:
 \begin{verbatim}
     let applyToSelf = [f] (f f);
-end{verbatim}
+\end{verbatim}
 and then uses three easy rules to get rid of the square-bracketed prefix:
 \begin{lstlisting}[mathescape=true]
     [$x$] $x$ $\Rightarrow$ I

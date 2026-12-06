@@ -53,6 +53,8 @@
 
 #include "cuckoo.h"
 
+using std::uint32_t;
+
 #ifndef NCURSES_WIDECHAR
 #define NCURSES_WIDECHAR 1
 #endif
@@ -62,21 +64,21 @@
 extern FILE* logfile();
 #endif
 
-inline constexpr int CTRL_KEY(std::uint32_t k)
+inline constexpr int CTRL_KEY(uint32_t k)
 {   return k & 0x1f;
 }
 
-inline const std::uint32_t TAG_ALT = 0x02000000;
-inline const std::uint32_t TAG_FN  = 0x04000000;
+inline const uint32_t TAG_ALT = 0x02000000;
+inline const uint32_t TAG_FN  = 0x04000000;
 
-inline const std::uint32_t TAG_J   = 0x08000000;
-inline const std::uint32_t TAG_K   = 0x10000000;
-inline const std::uint32_t TAG_O   = 0x20000000;
-inline const std::uint32_t TAG_P   = 0x40000000;
-inline const std::uint32_t TAG_Q   = 0x80000000;
+inline const uint32_t TAG_J   = 0x08000000;
+inline const uint32_t TAG_K   = 0x10000000;
+inline const uint32_t TAG_O   = 0x20000000;
+inline const uint32_t TAG_P   = 0x40000000;
+inline const uint32_t TAG_Q   = 0x80000000;
 
-inline const std::uint32_t ESC      = 0x001b;
-inline const std::uint32_t BAD_UTF8 = 0x25a0;   // BLACK SQUARE
+inline const uint32_t ESC      = 0x001b;
+inline const uint32_t BAD_UTF8 = 0x25a0;   // BLACK SQUARE
 
 enum lexer_state
 {
@@ -123,8 +125,8 @@ using string32 = std::basic_string<char32_t>;
 
 class R4;
 using funcMap = std::unordered_map<wchar_t, void (R4::*)()>;
-using glyphMap = std::unordered_map<std::string, std::uint32_t>;
-using cplxMap = std::unordered_map<std::uint32_t, cchar_t>;
+using glyphMap = std::unordered_map<std::string, uint32_t>;
+using cplxMap = std::unordered_map<uint32_t, cchar_t>;
 
 class R4
 {
@@ -150,10 +152,10 @@ public:
     string32 cmd_line;
     int cmd_cx, cmd_cy;
     int prompt_length;
-    std::uint32_t function_key_action[13];
+    uint32_t function_key_action[13];
     void function_key();
     string32 shortcut_line();
-    bool cmd_process(std::uint32_t ch);
+    bool cmd_process(uint32_t ch);
 
 
 // Positions:
@@ -203,7 +205,7 @@ public:
     int mygetch8();
     int mygetch();
     bool overwriteMode = false;
-    void processKeypress(std::uint32_t c, bool insert=true);
+    void processKeypress(uint32_t c, bool insert=true);
     static funcMap keymap;
 
 // A pile of stuff regarding conversion between names and characters that
@@ -238,8 +240,8 @@ public:
 // which I activate if an operation that is not yet implemented is
 // called for.
     void insert_newline();
-    void insert_char(std::uint32_t c);
-    void overwrite_char(std::uint32_t c);
+    void insert_char(uint32_t c);
+    void overwrite_char(uint32_t c);
     void addch8(int c);
     void delete_forward();
     void join_lines();
@@ -348,8 +350,8 @@ public:
     void cmd_start_of_line();
     void cmd_end_of_line();
 
-    void cmd_insert_char(std::uint32_t c);
-    void cmd_overwrite_char(std::uint32_t c);
+    void cmd_insert_char(uint32_t c);
+    void cmd_overwrite_char(uint32_t c);
 
     void cmd_backspace();
     void cmd_basic_backspace();
@@ -362,7 +364,7 @@ public:
 };
 
 extern glyphMap user_names;
-extern std::multimap<std::uint32_t, const char*> user_decode;
+extern std::multimap<uint32_t, const char*> user_decode;
 
 // The way I will handle "complex characters" is intended to be
 // aligned with ncurses. Such a character will be represented as
@@ -380,7 +382,7 @@ extern std::multimap<std::uint32_t, const char*> user_decode;
 // expected that the hash table loading will be miniscule and so if the
 // hash function is reasonably competent this will not need many probes.
 
-// The above allocates a std::uint32_t value to each distinct "complex"
+// The above allocates a uint32_t value to each distinct "complex"
 // character used in a document. On Linux and the version of ncursesw
 // I am using any complex character must be represented using at most
 // 5 wchar_t values, so that can be one base character plus up to 4
@@ -398,8 +400,8 @@ extern std::multimap<std::uint32_t, const char*> user_decode;
 
 inline cplxMap ccharmap;
 
-inline std::uint32_t lookup_composite(cchar_t cc)
-{   std::uint32_t hash = 0;
+inline uint32_t lookup_composite(cchar_t cc)
+{   uint32_t hash = 0;
 #ifdef DEBUG
     fprintf(logfile(), "lookup composite %x %x %x\n",
                        cc.chars[0], cc.chars[1], cc.chars[2]);
@@ -447,8 +449,8 @@ inline std::uint32_t lookup_composite(cchar_t cc)
     }
 }
 
-inline std::uint32_t name_to_code(const char* name)
-{   std::uint32_t n = codepoints.lookup(name);
+inline uint32_t name_to_code(const char* name)
+{   uint32_t n = codepoints.lookup(name);
     if (n == -1U) return n;
     n &= 0x7fffffff;
     int extra = 0;
@@ -482,9 +484,9 @@ inline std::uint32_t name_to_code(const char* name)
     return lookup_composite(cc);    
 }
 
-extern std::uint32_t command_character;
-extern std::uint32_t lookup_user_name(string32 s);
-extern std::uint32_t lookup_name(string32 s);
+extern uint32_t command_character;
+extern uint32_t lookup_user_name(string32 s);
+extern uint32_t lookup_name(string32 s);
 
 // I provide functions to convert both ways between string32 and
 // both std::string and C-style strings. These will pack and
@@ -523,7 +525,7 @@ inline constexpr std::string S(string32 a)
             assert (ccharmap.count(c) != 0);
             cchar_t cc = ccharmap[c];
             for (auto c1 : cc.chars)
-                r += S(string32(1, c1));
+                if (c1 != 0) r += S(string32(1, c1));
         }
     }
     return r;
@@ -539,7 +541,7 @@ inline constexpr std::string S(char32_t* p)
 // If the input is malformed it returns -1 and it could then be out of step
 // for further bytes.
 
-inline constexpr std::uint32_t utf8_getc(const char*& b)
+inline constexpr uint32_t utf8_getc(const char*& b)
 {   int c = *b++ & 0xff, c1;
     if (c < 0x80) return c;       // Basic Latin block
     else if (c < 0xc0) return -1; // illegal continuation byte
@@ -579,6 +581,15 @@ inline constexpr std::uint32_t utf8_getc(const char*& b)
     else return  -1;                // illegal utf8 for extra big code.
 }
 
+// Report on whether a codepoint is one that modifies the previous
+// characters rather than being a regular spacing characters of itself.
+
+inline constexpt bool is_combining(int32_t ch)
+{   uint32_t w = codepoints.lookup(c);
+    if (w == -1L || (w & 0x80000000) == 0) return false;
+    return true;
+}
+
 // Turn a simple C string containing utf8 information ino a wide string.
 // If the string contains combining characters merge them with the
 // character they follow. There are two classes of error cases:
@@ -596,7 +607,7 @@ inline constexpr string32 L(const char* a)
     while (*a != 0)
     {   int32_t c  = utf8_getc(a);
         if (c == -1) return string32();     // malformed input
-        std::uint32_t w = codepoints.lookup(c);
+        uint32_t w = codepoints.lookup(c);
         if (w == -1U || (w & 0x80000000) == 0)
         {   if (prev != -1) r += string32(1, prev);
             prev = c;

@@ -62,6 +62,13 @@ FILE* logfile()
 {   static FILE* ff = std::fopen("log.log", "w");
     return ff;
 }
+
+#define logprint(...) fprintf(logfile(), __VA_ARGS__)
+
+#else
+
+#define logprint(...)
+
 #endif
 
 // Provided I am on a modern terminal (and these days I expect I
@@ -185,17 +192,14 @@ R4::R4(const std::string& filename) : filename(filename)
         std::memset(&cch, 0, sizeof(cch));
         cch.chars[0] = c1;
         cch.chars[1] = c2;
-        std::uint32_t c = lookup_composite(cch);
+        uint32_t c = lookup_composite(cch);
         user_names[name] = c;
         user_decode.insert(std::pair(c, name));
     }
     std::string profile_name = std::string(homedir).append("/.unicode");
     std::ifstream profile(profile_name);
     if (profile.is_open())
-    {
-#ifdef DEBUG
-        fprintf(logfile(), "~/.unicode seems to exist\n");
-#endif
+    {   logprint( "~/.unicode seems to exist\n");
         std::string rawline;
 // The format supported here is simple:
 //   A "#" introduces a comment and it plus the rest of the line will be
@@ -217,11 +221,11 @@ R4::R4(const std::string& filename) : filename(filename)
 //   any codepoints shown beyond that they must all be for nonspacing
 //   characters, typically combining diacriticals or similar decorations.
 //   The total number of codepoints given must be such that when rendered
-//   using wchar_t the length is at most 6. On systems such as Linux or
-//   macOS where sizeof(wchar_t)=4 this means a total of 6. On Windows where
+//   using wchar_t the length is at most 5. On systems such as Linux or
+//   macOS where sizeof(wchar_t)=4 this means a total of 5. On Windows where
 //   surrogates must be be used to encode values over 0xffff it is at least
-//   3, but if everything falls with the basic multilingual plane up to
-//   6 may be used.
+//   2, but if everything falls with the basic multilingual plane up to
+//   5 may be used.
 //
 //   The effect of a line is that "name" is recorded as being able to be
 //   expanded to the codepoint or codepoint sequence give.
@@ -416,7 +420,7 @@ void R4::clearLine(int y, int w)
 
 // Here is the transition function for the lexer.
 
-enum lexer_state lexer_transition(lexer_state state, std::uint32_t c)
+enum lexer_state lexer_transition(lexer_state state, uint32_t c)
 {   switch (state)
     {
     default:
@@ -659,7 +663,7 @@ void R4::makeCursorVisible()
     move(cy-wy, cx-wx);
 }
 
-void to_utf8(std::uint32_t ch, char*& p)
+void to_utf8(uint32_t ch, char*& p)
 {   if (ch <= 0x7f) *p++ = ch;
     else if (ch <= 0x7ff)
     {   *p++ = 0xc0 | ((ch >> 6) & 0x1f);
@@ -686,7 +690,7 @@ void to_utf8(std::uint32_t ch, char*& p)
 // If I am on a machine where wchar_t is 16 bits wode I need to
 // use utf16 encoding. Otherwise nothing much is needed.
 
-void to_utf16(std::uint32_t ch, wchar_t*& p)
+void to_utf16(uint32_t ch, wchar_t*& p)
 {   if (sizeof(wchar_t) == 4)
     {   if (ch <= 0xffff) *p++ = ch;
         else
@@ -704,7 +708,7 @@ void to_utf16(std::uint32_t ch, wchar_t*& p)
 std::string simple_word(string32 line, int col)
 {   std::string r = "";
     while (col < line.length())
-    {   std::uint32_t c = line[col++];
+    {   uint32_t c = line[col++];
         if (c > 0x7f || (!std::isalnum(c) && c != '_')) break;
         r.push_back((char)c);
     }
@@ -833,14 +837,37 @@ bool R4::withinBlock(int row, int col)
 }
 
 // In the colour version of ncurses I want to insert characters this
-// way...
+// way... Well here I will allow for both characters beyond the basic
+// multilingual plane and for the way I encode "complex" characters.
+// Note that combining characters should only be passed in special cases,
+// notably the display of the shortcut line, so I will force their colour.
 
-void put_wch(int y, int& x, int ch, int color=fg_white, int attr=0)
+void put_wch(int y, int& x, uint32_t ch, int color=fg_white, int attr=0)
 {   cchar_t cc;
     std::memset(&cc, 0, sizeof(cc));
-    cc.chars[0] = ch;
     cc.attr = attr;
     cc.ext_color = color;
+    if (is_combining(ch))
+    {   cc.ext_color = fg_mauve;
+        cc.chars[0] = ' ';   // give it a space to combine with.
+        if (ch <= 0xffff || sizeof(wchar_t) == 4) cc.chars[1] = ch;
+        else
+        {   ch -= 0x10000;
+            cc.chars[1] = 0xd800 + (ch >> 10);
+            cc.chars[2] = 0xdc00 + (ch & 0x3ff);
+        }
+    }
+    else if (ch > 0x0010ffff) // a "complex" character
+    {   cchar_t cc1 = ccharmap[ch];
+        for (size_t i=0; i<CCHARW_MAX; i++)
+           cc.chars[i] = cc1.chars[i]; 
+    }
+    else if (ch <= 0xffff || sizeof(wchar_t) == 4) cc.chars[0] = ch;
+    else
+    {   ch -= 0x10000;
+        cc.chars[0] = 0xd800 + (ch >> 10);
+        cc.chars[1] = 0xdc00 + (ch & 0x3ff);
+    }
     move(y, x);
     add_wch(&cc);
     x++;
@@ -860,7 +887,7 @@ void R4::renderLine(int screeny, int row, string32 line,
     bool inKeyword = false;
     for (col=0; col<line.length(); col++)
     {   move(screeny, 0);
-        std::uint32_t c = line[col];
+        uint32_t c = line[col];
         if (c > 0x7f || !std::isalnum(c)) inKeyword = false;
         enum lexer_state oldstate = state;
         state = lexer_transition(state, c);
@@ -997,9 +1024,7 @@ void R4::renderScreen()
 // I may be running a dialog to request input from the user.
     if (cmd_active)
     {
-#ifdef DEBUG
-//      fprintf(logfile(), "cmd_active in renderScreen\n");
-#endif
+//      logprint("cmd_active in renderScreen\n");
         int y = 0;
         for (auto line : cmd_lines)
         {   int margin = cmd_margin[y];
@@ -1024,17 +1049,25 @@ void R4::renderScreen()
 
 // ...
 // ...
-#ifdef DEBUG
-//  fprintf(logfile(), "cmd_active=%d cy=%d wy=%d cursorx=%d wx=%d cmd_cy=%d cmd_cx=%d\n",
+//  logprint("cmd_active=%d cy=%d wy=%d cursorx=%d wx=%d cmd_cy=%d cmd_cx=%d\n",
 //      cmd_active, cy, wy, cursorx, wx, cmd_cy, cmd_cx);
-#endif
     if (cmd_active) move(cmd_cy, cmd_cx);
     else move(cy-wy+2, cursorx-wx);
-#ifdef DEBUG
-//  if (cmd_active) fprintf(logfile(), "move cursor to %d %d\n", cmd_cy, cmd_cx);
-//  else fprintf(logfile(), "move cursor to %d %d\n", cy-wy+2, cursorx-wx);
-#endif
+//  if (cmd_active) logprint("move cursor to %d %d\n", cmd_cy, cmd_cx);
+//  else logprint("move cursor to %d %d\n", cy-wy+2, cursorx-wx);
     refresh();
+}
+
+bool comes_before(string32 u, const char* v, size_t n)
+{   for (int i=0; i<n; i++)
+        if (u[i] != v[i]) return u[i] < v[i];
+    return false;
+}
+
+bool comes_before(const char* u, string32 v, size_t n)
+{   for (int i=0; i<n; i++)
+        if (u[i] != v[i]) return u[i] < v[i];
+    return false;
 }
 
 string32 R4::shortcut_line()
@@ -1052,7 +1085,7 @@ string32 R4::shortcut_line()
 // First see if there are any known character names immediatly leading
 // up to the cursor.
     string32 w = context;
-    std::uint32_t ch = 0; 
+    uint32_t ch = 0; 
     while (w.length() != 0)
     {   ch = lookup_user_name(w);
         if (ch != -1U && counter < 12)   // Found an exact match
@@ -1070,6 +1103,73 @@ string32 R4::shortcut_line()
         }
         w.erase(0, 1);
     }
+// I have now handled all the cases where a sequence of characters ahead
+// of the cursor are a full version of the name of a character. Now I will
+// look for cases where what we have is the prefix of a name. Here there
+// are two variable in play - how close to having completed a word I
+// and and how long that word is.
+    i = x - 8;
+    if (i < 0) i = 0;
+    context = line.substr(i, x-i);
+// Now context is the (up to) 8 characters before the cursor.
+   size_t len;
+   while ((len = context.length()) != 0 && counter < 12)
+   {   for (size_t len1=len+1; len1<10 && counter<12; len1++)
+       {   int start = codepoints.namelenp[len1];
+           int end   = codepoints.namelenp[len1+1]-1;
+// Now the names at codepoints.alphanames[j] for i on [start,end] are all
+// the ones with a length len1 - ie they can need another one or more
+// characters to become complete. They are listed in alphabetic order.
+// I want to trim down to just the ones (if any!) matching context. For
+// a first version I will use a linear scan, but later I can move to using
+// a binary chop to go rather faster. But there will be roughly between 200
+// and 500 candidates, so the linear search mnay well be good enough.
+           while (start <= end &&
+                  comes_before(codepoints.alphanames[start], context, len))
+               start++; 
+           while (start <= end &&
+                  comes_before(context, codepoints.alphanames[end], len))
+               end--;
+           for (int j=start; j<=end; j++)
+           {
+logprint("prefix=%s length %d match is %s\n",
+        S(context).c_str(), (int)len, codepoints.alphanames[j]);
+               string32 name = L(codepoints.alphanames[j]);
+               ch = lookup_user_name(name);
+               if (ch == -1U) ch = lookup_name(name);
+               if (ch == -1U) continue;
+               uint32_t w = codepoints.lookup(ch);
+logprint("!!! ch=%.8x   w = %.8x\n", ch, w);
+               if ((w & 0x80000000) != 0)
+               {   cchar_t cch;
+                   std::memset(&cch, 0, sizeof(cch));
+                   cch.chars[0] = ' ';
+                   if (ch > 0xffff)
+                   {    ch -= 0x10000;
+                        cch.chars[1] = 0xd800 + (ch>>10);
+                        cch.chars[2] = 0xdc00 + (ch & 0x3ff);
+                   }
+                   else cch.chars[1] = ch;
+                   cch.ext_color = fg_mauve;
+                   ch = lookup_composite(cch);
+               }
+               if (counter < 12)
+               {   counter++;
+logprint("function key %d => %.8x\n", (int)counter, (int)ch); 
+                   function_key_action[counter] = ch;
+               }
+           }
+       }
+       context.erase(0, 1);
+   }
+//                    if (ch != -1U && counter < 12)
+//                    {   counter++;
+//                        function_key_action[counter] = ch;
+//                    }
+
+
+
+
     for (int i=1; i<=counter; i++)
     {   if (i > 9)
         {   r.push_back('1');
@@ -1136,9 +1236,9 @@ string32 R4::insertMarks(int y)
     return r;
 }
 
-std::uint32_t command_character;
+uint32_t command_character;
 
-void R4::processKeypress(std::uint32_t c, bool insert)
+void R4::processKeypress(uint32_t c, bool insert)
 {   command_character = c;
 // With ALT or after a menu key ^J, ^K, ^O, ^P, ^Q I will ignore the
 // case of simple letters. So eg ^KX and ^Kx will be treated the same way,
@@ -1153,6 +1253,7 @@ void R4::processKeypress(std::uint32_t c, bool insert)
 // set uniConvActive to false on any other input - i.e. things that disrupt
 // from being consecutive.
     if (c != ('x' | TAG_ALT)) uniConvActive = false;
+    logprint("char = %d, count in keymap = %d\n", (int)c, (int)keymap.count(c));
     if (keymap.count(c) > 0) (this->*keymap[c])();
     else if (insert)
     {   if (overwriteMode) overwrite_char(c);
@@ -1177,7 +1278,7 @@ int main(int argc, char* argv[])
 
 // Insert a character before the cursor.
 
-void R4::insert_char(std::uint32_t c)
+void R4::insert_char(uint32_t c)
 {   buffer[cy].insert(cx, 1, c);
     display("After inserting char: ", buffer[cy]);
     cx++;
@@ -1189,7 +1290,7 @@ void R4::insert_char(std::uint32_t c)
     normalise(buffer[cy], cx);
 }
 
-void R4::overwrite_char(std::uint32_t c)
+void R4::overwrite_char(uint32_t c)
 {   if (cx == buffer[cy].length())
     {   insert_char(c);
         return;
@@ -1201,14 +1302,14 @@ void R4::overwrite_char(std::uint32_t c)
     cx++;
 }
 
-void R4::cmd_insert_char(std::uint32_t c)
+void R4::cmd_insert_char(uint32_t c)
 {   cmd_line.insert(cmd_cx, 1, c);
     cmd_cx++;
 // If I just inserted a combining mark I need to tidy up
     normalise(cmd_line, cmd_cx);
 }
 
-void R4::cmd_overwrite_char(std::uint32_t c)
+void R4::cmd_overwrite_char(uint32_t c)
 {   if (cx == cmd_line.length())
     {   cmd_insert_char(c);
         return;
@@ -1228,7 +1329,7 @@ void R4::hideMenu()
 
 void R4::j_menu()
 {   timeout(1000);
-    std::uint32_t c = mygetch();
+    uint32_t c = mygetch();
     timeout(-1);
     if (c != ERR)
     {   processKeypress(c | TAG_J, false);
@@ -1257,7 +1358,7 @@ void R4::j_menu()
 
 void R4::k_menu()
 {   timeout(1000);
-    std::uint32_t c = mygetch();
+    uint32_t c = mygetch();
     timeout(-1);
     if (c != ERR)
     {   processKeypress(c | TAG_K, false);
@@ -1287,7 +1388,7 @@ void R4::k_menu()
 
 void R4::p_menu()
 {   timeout(1000);
-    std::uint32_t c = mygetch();
+    uint32_t c = mygetch();
     timeout(-1);
 // Note tha the insert_char(c) here inserts the character regardless
 // of whether it is a control one or otherwise "odd". So in particular
@@ -1339,7 +1440,7 @@ void R4::p_menu()
 
 void R4::o_menu()
 {   timeout(1000);
-    std::uint32_t c = mygetch();
+    uint32_t c = mygetch();
     timeout(-1);
     if (c != ERR)
     {   processKeypress(c | TAG_O, false);
@@ -1369,7 +1470,7 @@ void R4::o_menu()
 
 void R4::q_menu()
 {   timeout(1000);
-    std::uint32_t c = mygetch();
+    uint32_t c = mygetch();
     timeout(-1);
     if (c != ERR)
     {   processKeypress(c | TAG_Q, false);
@@ -1530,9 +1631,7 @@ void R4::scroll_page_up()
             cx = buffer[buffer.size()-1].length() - 1;
         }
     }
-#ifdef DEBUG
-//  fprintf(logfile(), "moveby = %d set wy=%d cy = %d\n", moveby, wy, cy);
-#endif
+//  logprint("moveby = %d set wy=%d cy = %d\n", moveby, wy, cy);
     makeCursorVisible();
 }
 
@@ -2035,8 +2134,8 @@ display("bit that is copied: ", d);
             if (del)
             {   cy = y;
 display("going to delete from line: ", buffer[y]);
-fprintf(logfile(), "y=%d startBlockLine=%d endBlockLine=%d\n", (int)y, (int)startBlockLine, (int)endBlockLine);
-fprintf(logfile(), "y=%d startBlockCol=%d endBlockCol=%d\n", (int)y, (int)startBlockCol, (int)endBlockCol);
+logprint("y=%d startBlockLine=%d endBlockLine=%d\n", (int)y, (int)startBlockLine, (int)endBlockLine);
+logprint("y=%d startBlockCol=%d endBlockCol=%d\n", (int)y, (int)startBlockCol, (int)endBlockCol);
                 if (y == startBlockLine && y == endBlockLine)
                 {   size_t len = cx = endBlockCol - startBlockCol;
                     for (size_t i=0; i<len; i++)
@@ -2101,13 +2200,13 @@ void R4::insert_block(std::vector<string32> b)
         }
         cy = save_cy;
         cx = save_cx;
-fprintf(logfile(), "cx=%d endBlockCol=%d startBlockCol=%d\n",
+logprint("cx=%d endBlockCol=%d startBlockCol=%d\n",
                    (int)cx, (int)endBlockCol, (int)startBlockCol);
         endBlockLine = cy + endBlockLine - startBlockLine;
         endBlockCol = cx + b[0].length();
         startBlockLine = cy;
         startBlockCol = cx;
-fprintf(logfile(), "cx=%d endBlockCol=%d startBlockCol=%d @@\n",
+logprint("cx=%d endBlockCol=%d startBlockCol=%d @@\n",
                    (int)cx, (int)endBlockCol, (int)startBlockCol);
     }
     else
@@ -2156,7 +2255,7 @@ void R4::goto_line()
     display("cmd_line=", cmd_line, " cmd_cx=", cmd_cx);
     cmd_active = true;
     renderScreen();
-    std::uint32_t ch;
+    uint32_t ch;
     size_t lineno = 0;
 #pragma message "goto_line needs to be done better"
 // I should read the whold inpout and then turn it into a number.
@@ -2173,7 +2272,7 @@ void R4::goto_line()
         cmd_cx++;
         renderScreen();
     }
-    std::fprintf(logfile(), "goto line %d\n", (int)lineno);
+    std::logprint("goto line %d\n", (int)lineno);
     if (lineno != -1U)
     {   if (lineno == 0) lineno = 1;
         else if (lineno > buffer.size()) lineno = buffer.size();
@@ -2233,7 +2332,7 @@ void R4::find()
     display("cmd_line=", cmd_line, " cmd_cx=", cmd_cx);
     cmd_active = true;
     renderScreen();
-    std::uint32_t ch;
+    uint32_t ch;
     for (;;)
     {   ch = mygetch();
         if (cmd_process(ch)) break;
@@ -2336,9 +2435,7 @@ void R4::find()
     if (count == 0) count = 1;
     perform_find();
     cmd_active = false;
-#ifdef DEBUG
-    fprintf(logfile(), "end of search cy=%d, cx=%d\n", cy, cx);
-#endif 
+    logprint("end of search cy=%d, cx=%d\n", cy, cx);
     makeCursorVisible();
 }
 
@@ -2456,18 +2553,11 @@ std::string SS(string32 s) // Maybe useful for debugging.
 }
 
 void R4::pending()
-{
-#ifdef DEBUG
-    fprintf(logfile(), "Pending/Unimplemented op %x\n", command_character);
-#endif
+{   logprint("Pending/Unimplemented op %x\n", command_character);
 }
 
 void R4::pending(const char* s)
-{
-#ifdef DEBUG
-    fprintf(logfile(), "Pending/Unimplemented op %x (%s)\n",
-        command_character, s);
-#endif
+{   logprint("Pending/Unimplemented op %x (%s)\n", command_character, s);
 }
 
 // end of r4.cpp
