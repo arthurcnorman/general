@@ -44,6 +44,7 @@
 #include <cstdlib>
 #include <cstdio>    
 #include <cctype>
+#include <cuchar>
 #include <cwctype>
 #include <cstdlib>
 #include <cwctype>
@@ -57,12 +58,27 @@ using std::uint32_t;
 
 #ifndef NCURSES_WIDECHAR
 #define NCURSES_WIDECHAR 1
-#endif
+#endif // NCURSES_WIDECHAR
 #include <ncursesw/ncurses.h>
 
+
 #ifdef DEBUG
-extern FILE* logfile();
-#endif
+// This is a function to get around initialisation order issues for
+// static data.
+
+inline FILE* logfile()
+{   static FILE* ff = std::fopen("log.log", "w");
+    return ff;
+}
+
+#define logprint(...) \
+    do { fprintf(logfile(), __VA_ARGS__); fflush(logfile()); } while (false)
+
+#else // DEBUG
+
+#define logprint(...)
+
+#endif // DEBUG
 
 inline constexpr int CTRL_KEY(uint32_t k)
 {   return k & 0x1f;
@@ -124,7 +140,7 @@ using string32 = std::basic_string<char32_t>;
 // is for later!!!
 
 class R4;
-using funcMap = std::unordered_map<wchar_t, void (R4::*)()>;
+using funcMap = std::unordered_map<uint32_t, void (R4::*)()>;
 using glyphMap = std::unordered_map<std::string, uint32_t>;
 using cplxMap = std::unordered_map<uint32_t, cchar_t>;
 
@@ -403,8 +419,8 @@ inline cplxMap ccharmap;
 inline uint32_t lookup_composite(cchar_t cc)
 {   uint32_t hash = 0;
 #ifdef DEBUG
-    fprintf(logfile(), "lookup composite %x %x %x\n",
-                       cc.chars[0], cc.chars[1], cc.chars[2]);
+//  logprint("lookup composite %x %x %x\n",
+//                     cc.chars[0], cc.chars[1], cc.chars[2]);
 #endif
     for (auto c : cc.chars)
         hash = (314159U*hash + c) % 0xffeefff3U + 0x00110000U;
@@ -428,8 +444,8 @@ inline uint32_t lookup_composite(cchar_t cc)
     {   if (ccharmap.count(hash) == 0) // not found: insert in table.
         {   ccharmap[hash] = cc;
 #ifdef DEBUG
-            fprintf(logfile(), "cchar %x %x %x put at %x \n",
-                               cc.chars[0], cc.chars[1], cc.chars[2], hash);
+//          logprint("cchar %x %x %x put at %x \n",
+//                             cc.chars[0], cc.chars[1], cc.chars[2], hash);
 #endif
             return hash;
         }
@@ -584,9 +600,9 @@ inline constexpr uint32_t utf8_getc(const char*& b)
 // Report on whether a codepoint is one that modifies the previous
 // characters rather than being a regular spacing characters of itself.
 
-inline constexpt bool is_combining(int32_t ch)
-{   uint32_t w = codepoints.lookup(c);
-    if (w == -1L || (w & 0x80000000) == 0) return false;
+inline constexpr bool is_combining(int32_t ch)
+{   uint32_t w = codepoints.lookup(ch);
+    if (w == -1U || (w & 0x80000000) == 0) return false;
     return true;
 }
 
@@ -632,24 +648,24 @@ inline constexpr string32 L(const std::string a)
 inline void display(const char* label, string32 s, bool inner=false)
 {
 #ifdef DEBUG
-    fprintf(logfile(), "@@ %s", label);
+    logprint("@@ %s", label);
     for (auto c : s)
-    {   if (c < ' ') fprintf(logfile(), "^%c", c | 0x40);
-        else if (c < 0x7e) fprintf(logfile(), "%c", c);
-        else  if (c <= 0x0000ffff) fprintf(logfile(), "U+%04.4x", c);
-        else  if (c <= 0x0010ffff) fprintf(logfile(), "U+%06.6x", c);
+    {   if (c < ' ') logprint("^%c", c | 0x40);
+        else if (c < 0x7e) logprint("%c", c);
+        else  if (c <= 0x0000ffff) logprint("U+%04.4x", c);
+        else  if (c <= 0x0010ffff) logprint("U+%06.6x", c);
         else
-        {   fprintf(logfile(), "{%.8x:", c);
+        {   logprint("{%.8x:", c);
             cchar_t ww = ccharmap[c];
             int prefix = '|';
             for (int i=0; i<CCHARW_MAX && ww.chars[i]!=0; i++)
-            {   fprintf(logfile(), "%c%x", prefix, ww.chars[i]);
+            {   logprint("%c%x", prefix, ww.chars[i]);
                 prefix = ':';
             }
-            fprintf(logfile(), "}");
+            logprint("}");
         }
     }
-    if (!inner) fprintf(logfile(), "\n");
+    if (!inner) logprint("\n");
     fflush(logfile());
 #endif
 }
@@ -658,7 +674,7 @@ inline void display(const char* label, string32 s, const char* tag, int n)
 {
 #ifdef DEBUG
     display(label, s, true);
-    fprintf(logfile(), " %s %d\n", tag, n);
+    logprint(" %s %d\n", tag, n);
     fflush(logfile());
 #endif
 }

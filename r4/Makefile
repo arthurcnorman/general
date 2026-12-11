@@ -12,12 +12,12 @@
 # Also I find that coloured diagnostic output makes inspection of log
 # files harder in some cases, so I switch that off.
 
-ifeq ($(OS),Windows NT)
-CXX=x86_64-w64-mingw32-g++ -std=c++23 -fconstexpr-ops-limit=200000000 \
+ifeq ($(OS),Windows_NT)
+CXX=x86_64-w64-mingw32-g++ -std=c++23 -fconstexpr-ops-limit=10000000000 \
 	-fdiagnostics-color=never
 else
 CXX=clang++ -std=c++23 -fconstexpr-steps=0 -fno-color-diagnostics 
-#CXX=g++ std=c++23 -fconstexpr-ops-limit=200000000 -fdiagnostics-color=never
+#CXX=g++ std=c++23 -fconstexpr-ops-limit=10000000000 -fdiagnostics-color=never
 endif
 
 CXXFLAGS=-O0 -g -DDEBUG=1 $(X)
