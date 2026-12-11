@@ -31,6 +31,10 @@
 
 // $Id$
 
+#ifndef _XOPEN_SOURCE
+#define _XOPEN_SOURCE 1
+#endif // _XOPEN_SOURCE
+
 #include <string>
 #include <vector>
 #include <unordered_set>
@@ -46,9 +50,8 @@
 #include <cctype>
 #include <cwctype>
 #include <cstdlib>
-#include <cwctype>
+#include <cwchar>              // wcwidth() detects wide chars.
 #include <cassert>
-
 #include <unistd.h>
 
 #include "cuckoo.h"
@@ -401,7 +404,7 @@ extern std::multimap<uint32_t, const char*> user_decode;
 inline cplxMap ccharmap;
 
 inline uint32_t lookup_composite(cchar_t cc)
-{   uint32_t hash = 0;
+{   uint32_t hash = cc.ext_color + (cc.attr<<16);
 #ifdef DEBUG
     fprintf(logfile(), "lookup composite %x %x %x\n",
                        cc.chars[0], cc.chars[1], cc.chars[2]);
@@ -437,6 +440,8 @@ inline uint32_t lookup_composite(cchar_t cc)
         bool match = true;
         for (int i=0; i<CCHARW_MAX; i++)
             if (cc.chars[i] != w.chars[i]) match = false;
+        if (cc.ext_color != w.ext_color ||
+            cc.attr != w.attr) match = false;
         if (match) return hash;        // found because already present.
 // The leading character in the cchar_t should be a spacing character
 // and I might as well use that as the stride when I probe the hash
@@ -481,6 +486,8 @@ inline uint32_t name_to_code(const char* name)
     std::memset(&cc, 0, sizeof(cc));
     cc.chars[0] = n & 0xffff;
     cc.chars[1] = extra;
+    cc.ext_color = fg_white;
+    cc.attr = 0;
     return lookup_composite(cc);    
 }
 
@@ -521,7 +528,7 @@ inline constexpr std::string S(string32 a)
         {
 // Here I have a "complex character" which I have hidden away as a
 // cchar_t entry as defined by ncurses. That contains a sequence of
-// wide characters that I must render.
+// wide characters that I must render. Here I lose color information.
             assert (ccharmap.count(c) != 0);
             cchar_t cc = ccharmap[c];
             for (auto c1 : cc.chars)
@@ -584,9 +591,9 @@ inline constexpr uint32_t utf8_getc(const char*& b)
 // Report on whether a codepoint is one that modifies the previous
 // characters rather than being a regular spacing characters of itself.
 
-inline constexpt bool is_combining(int32_t ch)
-{   uint32_t w = codepoints.lookup(c);
-    if (w == -1L || (w & 0x80000000) == 0) return false;
+inline constexpr bool is_combining(int32_t ch)
+{   uint32_t w = codepoints.lookup(ch);
+    if (w == -1U || (w & 0x80000000) == 0) return false;
     return true;
 }
 

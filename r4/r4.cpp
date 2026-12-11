@@ -80,7 +80,9 @@ enum My_colours
    COLOR_PALE_BLUE,
    COLOR_PALE_YELLOW,
    COLOR_PALE_GREEN,
-   COLOR_MAUVE
+   COLOR_MAUVE,
+   COLOR_DARK_BLUE,
+   COLOR_DARK_GREEN
 };
 
 enum My_pairs
@@ -88,7 +90,9 @@ enum My_pairs
    fg_pale_blue,
    fg_pale_yellow,
    fg_pale_green,
-   fg_mauve
+   fg_mauve,
+   bg_dark_blue,
+   bg_dark_green   
 };
 
 #include <unistd.h>
@@ -129,11 +133,13 @@ R4::R4(const std::string& filename) : filename(filename)
     int pair_id = PAIR_NUMBER(blank);
     short foreground, background;
     pair_content(pair_id, &foreground, &background);
-    init_color(COLOR_PINK, 999, 700, 700); 
-    init_color(COLOR_PALE_BLUE, 600, 600, 999); 
-    init_color(COLOR_PALE_YELLOW, 999, 999, 700); 
-    init_color(COLOR_PALE_GREEN, 700, 999, 700); 
-    init_color(COLOR_MAUVE, 999, 700, 990); 
+    init_color(COLOR_PINK,         999, 700, 700); 
+    init_color(COLOR_PALE_BLUE,    600, 600, 999); 
+    init_color(COLOR_PALE_YELLOW,  999, 999, 700); 
+    init_color(COLOR_PALE_GREEN,   700, 999, 700); 
+    init_color(COLOR_MAUVE,        999, 700, 990); 
+    init_color(COLOR_DARK_BLUE,      0,   0, 700); 
+    init_color(COLOR_DARK_GREEN,     0, 700,   0); 
 
 //
 // Colours:
@@ -143,19 +149,20 @@ R4::R4(const std::string& filename) : filename(filename)
 //   characters    pink on black
 //   keyword       green on black
 
-    init_pair(fg_red,     COLOR_RED, COLOR_BLACK);
-    init_pair(fg_green,   COLOR_GREEN, COLOR_BLACK);
-    init_pair(fg_yellow,  COLOR_YELLOW, COLOR_BLACK);
-    init_pair(fg_blue,    COLOR_BLUE, COLOR_BLACK);
-    init_pair(fg_magenta, COLOR_MAGENTA, COLOR_BLACK);
-    init_pair(fg_cyan,    COLOR_CYAN, COLOR_BLACK);
-
-    init_pair(fg_pink ,         COLOR_PINK, COLOR_BLACK);
-    init_pair(fg_pale_blue ,    COLOR_PALE_BLUE, COLOR_BLACK);
-    init_pair(fg_white ,        COLOR_WHITE, COLOR_BLACK);
-    init_pair(fg_pale_yellow ,  COLOR_PALE_YELLOW, COLOR_BLACK);
-    init_pair(fg_pale_green ,   COLOR_PALE_GREEN, COLOR_BLACK);
-    init_pair(fg_mauve ,        COLOR_MAUVE, COLOR_BLACK);
+    init_pair(fg_red,           COLOR_RED,         COLOR_BLACK);
+    init_pair(fg_green,         COLOR_GREEN,       COLOR_BLACK);
+    init_pair(fg_yellow,        COLOR_YELLOW,      COLOR_BLACK);
+    init_pair(fg_blue,          COLOR_BLUE,        COLOR_BLACK);
+    init_pair(fg_magenta,       COLOR_MAGENTA,     COLOR_BLACK);
+    init_pair(fg_cyan,          COLOR_CYAN,        COLOR_BLACK);
+    init_pair(fg_pink,          COLOR_PINK,        COLOR_BLACK);
+    init_pair(fg_pale_blue,     COLOR_PALE_BLUE,   COLOR_BLACK);
+    init_pair(fg_white,         COLOR_WHITE,       COLOR_BLACK);
+    init_pair(fg_pale_yellow,   COLOR_PALE_YELLOW, COLOR_BLACK);
+    init_pair(fg_pale_green,    COLOR_PALE_GREEN,  COLOR_BLACK);
+    init_pair(fg_mauve,         COLOR_MAUVE,       COLOR_BLACK);
+    init_pair(bg_dark_blue,     COLOR_WHITE,       COLOR_DARK_BLUE);
+    init_pair(bg_dark_green,    COLOR_WHITE,       COLOR_DARK_GREEN);
 
     attron(COLOR_PAIR(fg_white));
     uniConvActive = false;
@@ -192,6 +199,8 @@ R4::R4(const std::string& filename) : filename(filename)
         std::memset(&cch, 0, sizeof(cch));
         cch.chars[0] = c1;
         cch.chars[1] = c2;
+        cch.ext_color = fg_white;
+        cch.attr = 0;
         uint32_t c = lookup_composite(cch);
         user_names[name] = c;
         user_decode.insert(std::pair(c, name));
@@ -352,6 +361,8 @@ R4::R4(const std::string& filename) : filename(filename)
                         ch -= 0x10000;
                         cch.chars[j++] = 0xd800 + (ch>>10);
                         cch.chars[j++] = 0xdc00 + (ch & 0x3ff);
+                        cch.ext_color = fg_white;
+                        cch.attr = 0;
                     }
                 }
                 ch = lookup_composite(cch);
@@ -848,7 +859,7 @@ void put_wch(int y, int& x, uint32_t ch, int color=fg_white, int attr=0)
     cc.attr = attr;
     cc.ext_color = color;
     if (is_combining(ch))
-    {   cc.ext_color = fg_mauve;
+    {   cc.ext_color = bg_dark_blue;
         cc.chars[0] = ' ';   // give it a space to combine with.
         if (ch <= 0xffff || sizeof(wchar_t) == 4) cc.chars[1] = ch;
         else
@@ -860,13 +871,21 @@ void put_wch(int y, int& x, uint32_t ch, int color=fg_white, int attr=0)
     else if (ch > 0x0010ffff) // a "complex" character
     {   cchar_t cc1 = ccharmap[ch];
         for (size_t i=0; i<CCHARW_MAX; i++)
-           cc.chars[i] = cc1.chars[i]; 
+            cc.chars[i] = cc1.chars[i];
+        cc.ext_color = cc1.ext_color;
+        cc.attr = cc1.attr;
     }
-    else if (ch <= 0xffff || sizeof(wchar_t) == 4) cc.chars[0] = ch;
+    else if (ch <= 0xffff || sizeof(wchar_t) == 4)
+    {   cc.chars[0] = ch;
+        cc.ext_color = fg_white;
+        cc.attr = 0;
+    }
     else
     {   ch -= 0x10000;
         cc.chars[0] = 0xd800 + (ch >> 10);
         cc.chars[1] = 0xdc00 + (ch & 0x3ff);
+        cc.ext_color = fg_white;
+        cc.attr = 0;
     }
     move(y, x);
     add_wch(&cc);
@@ -895,14 +914,20 @@ void R4::renderLine(int screeny, int row, string32 line,
         std::memset(&cc, 0, sizeof(cc));
         if (c > 0x0010ffff)
         {   cchar_t ccc = ccharmap[c];
-            std::memcpy(&cc.chars, &ccc.chars, sizeof(cc.chars));
+            std::memcpy(&cc, &ccc, sizeof(cc));
         }
         else if (sizeof(wchar_t) == 4 && c > 0xffff)
         {   c -= 0x10000;
             cc.chars[0] = 0xd800 | (c >> 10);
             cc.chars[1] = 0xdc00 | (c & 0x3ff);
+            cc.ext_color = fg_white;
+            cc.attr = 0;
         }
-        else cc.chars[0] = c;
+        else
+        {   cc.chars[0] = c;
+            cc.ext_color = fg_white;
+            cc.attr = 0;
+        }
 // Select attributes and colour
         attr_t attrs = 0;
         short colour = fg_white;
@@ -1112,11 +1137,11 @@ string32 R4::shortcut_line()
     if (i < 0) i = 0;
     context = line.substr(i, x-i);
 // Now context is the (up to) 8 characters before the cursor.
-   size_t len;
-   while ((len = context.length()) != 0 && counter < 12)
-   {   for (size_t len1=len+1; len1<10 && counter<12; len1++)
-       {   int start = codepoints.namelenp[len1];
-           int end   = codepoints.namelenp[len1+1]-1;
+    size_t len;
+    while ((len = context.length()) != 0 && counter < 12)
+    {   for (size_t len1=len+1; len1<10 && counter<12; len1++)
+        {   int start = codepoints.namelenp[len1];
+            int end   = codepoints.namelenp[len1+1]-1;
 // Now the names at codepoints.alphanames[j] for i on [start,end] are all
 // the ones with a length len1 - ie they can need another one or more
 // characters to become complete. They are listed in alphabetic order.
@@ -1124,52 +1149,45 @@ string32 R4::shortcut_line()
 // a first version I will use a linear scan, but later I can move to using
 // a binary chop to go rather faster. But there will be roughly between 200
 // and 500 candidates, so the linear search mnay well be good enough.
-           while (start <= end &&
-                  comes_before(codepoints.alphanames[start], context, len))
-               start++; 
-           while (start <= end &&
-                  comes_before(context, codepoints.alphanames[end], len))
-               end--;
-           for (int j=start; j<=end; j++)
-           {
+            while (start <= end &&
+                   comes_before(codepoints.alphanames[start], context, len))
+                start++; 
+            while (start <= end &&
+                   comes_before(context, codepoints.alphanames[end], len))
+                end--;
+            for (int j=start; j<=end; j++)
+            {
 logprint("prefix=%s length %d match is %s\n",
         S(context).c_str(), (int)len, codepoints.alphanames[j]);
-               string32 name = L(codepoints.alphanames[j]);
-               ch = lookup_user_name(name);
-               if (ch == -1U) ch = lookup_name(name);
-               if (ch == -1U) continue;
-               uint32_t w = codepoints.lookup(ch);
+                string32 name = L(codepoints.alphanames[j]);
+                ch = lookup_user_name(name);
+                if (ch == -1U) ch = lookup_name(name);
+                if (ch == -1U) continue;
+                uint32_t w = codepoints.lookup(ch);
 logprint("!!! ch=%.8x   w = %.8x\n", ch, w);
-               if ((w & 0x80000000) != 0)
-               {   cchar_t cch;
-                   std::memset(&cch, 0, sizeof(cch));
-                   cch.chars[0] = ' ';
-                   if (ch > 0xffff)
-                   {    ch -= 0x10000;
-                        cch.chars[1] = 0xd800 + (ch>>10);
-                        cch.chars[2] = 0xdc00 + (ch & 0x3ff);
-                   }
-                   else cch.chars[1] = ch;
-                   cch.ext_color = fg_mauve;
-                   ch = lookup_composite(cch);
-               }
-               if (counter < 12)
-               {   counter++;
+                if ((w & 0x80000000) != 0)
+                {   cchar_t cch;
+                    std::memset(&cch, 0, sizeof(cch));
+                    cch.chars[0] = ' ';
+                    if (ch > 0xffff)
+                    {    ch -= 0x10000;
+                         cch.chars[1] = 0xd800 + (ch>>10);
+                         cch.chars[2] = 0xdc00 + (ch & 0x3ff);
+                    }
+                    else cch.chars[1] = ch;
+                    cch.ext_color = bg_dark_blue;
+                    ch = lookup_composite(cch);
+                }
+                if (counter < 12)
+                {   counter++;
 logprint("function key %d => %.8x\n", (int)counter, (int)ch); 
-                   function_key_action[counter] = ch;
-               }
-           }
-       }
-       context.erase(0, 1);
-   }
-//                    if (ch != -1U && counter < 12)
-//                    {   counter++;
-//                        function_key_action[counter] = ch;
-//                    }
-
-
-
-
+                    function_key_action[counter] = ch;
+                }
+            }
+        }
+        context.erase(0, 1);
+    }
+// The layout used here is based on having an 80-character wide screen.
     for (int i=1; i<=counter; i++)
     {   if (i > 9)
         {   r.push_back('1');
@@ -1178,9 +1196,27 @@ logprint("function key %d => %.8x\n", (int)counter, (int)ch);
         else r.push_back('0' + i);
         r.push_back(':');
         r.push_back(' ');
-        r.push_back(function_key_action[i]);
-        r.push_back(' ');
-        r.push_back(' ');
+        ch = function_key_action[i];
+        uint32_t w = codepoints.lookup(ch);
+logprint("!!! ch=%.8x   w = %.8x\n", ch, w);
+        if ((w & 0x80000000) != 0)
+        {   cchar_t cch;
+            std::memset(&cch, 0, sizeof(cch));
+            cch.chars[0] = ' ';
+            if (ch > 0xffff)
+            {    ch -= 0x10000;
+                 cch.chars[1] = 0xd800 + (ch>>10);
+                 cch.chars[2] = 0xdc00 + (ch & 0x3ff);
+            }
+            else cch.chars[1] = ch;
+            cch.ext_color = bg_dark_blue;
+            ch = lookup_composite(cch);
+        }
+        r.push_back(ch);
+        if (i != counter)
+        {   r.push_back(' ');
+            r.push_back(' ');
+        }
     }
     return r;
 }
@@ -2561,4 +2597,3 @@ void R4::pending(const char* s)
 }
 
 // end of r4.cpp
-
