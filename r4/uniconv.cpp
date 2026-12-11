@@ -83,11 +83,11 @@ void R4::normalise(string32& line, int& x)
 //  display("begin normalise: ", line, "x = ", x);
     uint32_t c = line[x-1];
 #ifdef DEBUG
-//  fprintf(logfile(), "potential combining char = %x\n", c);
+//  logprint("potential combining char = %x\n", c);
 #endif
     uint32_t v = codepoints.lookup(c);
 #ifdef DEBUG
-//  fprintf(logfile(), "lookup says = %x\n", c);
+//  logprint("lookup says = %x\n", c);
 #endif
     if (v == -1U || (v & 0x80000000) == 0) return; // A simple character.
 // Now remove the combining mark from the line.
@@ -109,7 +109,7 @@ void R4::normalise(string32& line, int& x)
     memset(&ww, 0, sizeof(ww));
     size_t n;
 #ifdef DEBUG
-//  fprintf(logfile(), "mergeWith = %x\n", mergeWith);
+//  logprint("mergeWith = %x\n", mergeWith);
 #endif
     if (mergeWith <= 0x0010ffff)
     {   ww[0] = mergeWith;
@@ -118,12 +118,12 @@ void R4::normalise(string32& line, int& x)
     else
     {   cchar_t cc = ccharmap[mergeWith];
 #ifdef DEBUG
-//      fprintf(logfile(), "composite char is %x %x %x\n", cc.chars[0], cc.chars[1], cc.chars[2]);
+//      logprint("composite char is %x %x %x\n", cc.chars[0], cc.chars[1], cc.chars[2]);
 #endif
         std::memcpy(&newchar, &cc, sizeof(cchar_t)); // copy any attributes
         n = wchar_to_utf32(ww, cc.chars, CCHARW_MAX);
 #ifdef DEBUG
-//      fprintf(logfile(), "composite char expands as %x %x %x\n", ww[0], ww[1], ww[2]);
+//      logprint("composite char expands as %x %x %x\n", ww[0], ww[1], ww[2]);
 #endif
     }
 // Now w is an array of 32-bit characters. Either just one if the preceeding
@@ -408,7 +408,7 @@ static void make_wchar(wchar_t* s, int c)
         s[2] = 0;
     }
 #ifdef DEBUG
-    fprintf(logfile(), "make_wchar %x\n", c);
+    logprint("make_wchar %x\n", c);
 #endif
 }
 
@@ -653,7 +653,7 @@ void R4::function_key()
     {   beep();
         return;
     }
-    fprintf(logfile(), "use character %x\n", (int)ch);
+    logprint("use character %x\n", (int)ch);
 // I need to think about the consequences of several function key presses
 // in a row...
 }

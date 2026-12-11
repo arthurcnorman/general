@@ -54,23 +54,6 @@
 
 #include "r4.h"
 
-#ifdef DEBUG
-// This is a function to get around initialisation order issues for
-// static data.
-
-FILE* logfile()
-{   static FILE* ff = std::fopen("log.log", "w");
-    return ff;
-}
-
-#define logprint(...) fprintf(logfile(), __VA_ARGS__)
-
-#else
-
-#define logprint(...)
-
-#endif
-
 // Provided I am on a modern terminal (and these days I expect I
 // always will be) I can have different colours. I set up a few here
 // to remind myself what is possible.
@@ -97,13 +80,19 @@ enum My_pairs
 
 #include <unistd.h>
 #include <sys/types.h>
+
+#ifndef __WIN32
 #include <pwd.h>
+#endif // __WIN32
 
 const char *homedir =
     ([](){
-        const char* r = getenv("HOME");              // for Linux etc
-        if (r == nullptr) r = getenv("USERPROFILE"); // for Windows
+        const char* r = nullptr;
+        if (r == nullptr) r = getenv("USERPROFILE"); // for Windows.
+        if (r == nullptr) r = getenv("HOME");        // Linux etc.
+#ifndef __WIN32
         if (r == nullptr) r = getpwuid(getuid())->pw_dir;
+#endif // __WIN32
         if (r == nullptr) r = ".";
         return r; })();
 
@@ -121,14 +110,17 @@ void moan(const char* msg, std::string line)
 
 R4::R4(const std::string& filename) : filename(filename)
 {
-#ifndef __CYGWIN__
+    logprint("constructor for R4 entered\n");
     setlocale(LC_ALL, "");
-#endif
+    logprint("setlocale done\n");
+    logprint("About to call initscr\n");
     initscr();
+    logprint("initscr done\n");
     raw();
     noecho();
     keypad(stdscr, true);
     start_color();
+    logprint("ncurses set up\n");
     chtype blank = getbkgd(stdscr);     // background
     int pair_id = PAIR_NUMBER(blank);
     short foreground, background;
@@ -165,6 +157,7 @@ R4::R4(const std::string& filename) : filename(filename)
     init_pair(bg_dark_green,    COLOR_WHITE,       COLOR_DARK_GREEN);
 
     attron(COLOR_PAIR(fg_white));
+    logprint("most messy stuff set up\n");
     uniConvActive = false;
     getmaxyx(stdscr, height, width);
     wx = wy = cx = cy = 0;
@@ -191,6 +184,7 @@ R4::R4(const std::string& filename) : filename(filename)
 // html_names lists the names of HTML entities that need to map onto
 // composite unicode. I treat material in there as if it had been in a
 // user ".unicode" file.
+    logprint("now set up composites\n");
     for (size_t i=0; i<codepoints.html_count; i++)
     {   const char* name = codepoints.html_names[i];
         std::uint16_t c1 = codepoints.html_codes[i][0];
@@ -205,6 +199,7 @@ R4::R4(const std::string& filename) : filename(filename)
         user_names[name] = c;
         user_decode.insert(std::pair(c, name));
     }
+    logprint("composites OK - next for .unicode\n");
     std::string profile_name = std::string(homedir).append("/.unicode");
     std::ifstream profile(profile_name);
     if (profile.is_open())
@@ -376,7 +371,7 @@ R4::R4(const std::string& filename) : filename(filename)
         }
         profile.close();
     }
-
+    logprint("ready to load the file to be edited\n");
     loadFile();
     refresh();
 }
@@ -960,6 +955,8 @@ void R4::renderLine(int screeny, int row, string32 line,
         cc.attr = attrs;
         cc.ext_color = colour;
         move(screeny, col);
+logprint("Add character at %d %d  codes %.8x %.8x color %x attr %d\n",
+        screeny, col, cc.chars[0], cc.chars[1], cc.ext_color, cc.attr);
         add_wch(&cc);
     }
     while (col < width)
@@ -1276,6 +1273,7 @@ uint32_t command_character;
 
 void R4::processKeypress(uint32_t c, bool insert)
 {   command_character = c;
+    logprint("mygetch gave me %.8x\n", c);
 // With ALT or after a menu key ^J, ^K, ^O, ^P, ^Q I will ignore the
 // case of simple letters. So eg ^KX and ^Kx will be treated the same way,
 // as will ALT-X and ALT-x. I will also ignore CTRL because that may
@@ -1285,6 +1283,7 @@ void R4::processKeypress(uint32_t c, bool insert)
     {   if ((c & 0x7f) < ' ') c |= 0x40;
         c = (c & 0xfe000000) | std::tolower(c & 0x7f);
     }
+    logprint("possibly adjusted char = %.8x   insert=%d\n", c, insert);
 // I want to treat consecutive uses of ALT-x specially, so I will
 // set uniConvActive to false on any other input - i.e. things that disrupt
 // from being consecutive.
@@ -1305,7 +1304,9 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    logprint("program starting\n");
     R4 editor(argv[1]);
+    logprint("editor object created\n");
     tt = &editor;
     editor.run();
 
@@ -2308,7 +2309,7 @@ void R4::goto_line()
         cmd_cx++;
         renderScreen();
     }
-    std::logprint("goto line %d\n", (int)lineno);
+    logprint("goto line %d\n", (int)lineno);
     if (lineno != -1U)
     {   if (lineno == 0) lineno = 1;
         else if (lineno > buffer.size()) lineno = buffer.size();
