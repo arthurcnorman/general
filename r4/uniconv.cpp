@@ -467,6 +467,76 @@ std::string hexify(uint32_t n)
     else return std::format("{:06x}", n);
 }
 
+// Commentary on unicode-name conversion.
+//
+// A keystroke with uniConvActiovew=0 and when there is a recognised
+// spelling ahead of the cursor because the function key identifies it:
+//      uniConvActive = the key-code that triggered it
+//      word_text = the text that is to be replaces
+//      replacent_text = the replacement (normally just 1 special char)
+//      erase word and insert replacement.
+//
+// uniConvActive=0 and the character before the cursor has a names
+// (including its hex code) and the function key does not hive it
+// an explicit shortcut. 
+//      stash a vector of all the names for this character.
+//      set uniConvActive
+//      set startedFromCodepoint flag
+//      replace char with first name
+//      regenerate shortcut line
+//
+// Because every character has a numeric code this can always apply
+// whenever the function key does not point to a repacement character
+// and that will typically be the case if the text just before the
+// cursor ends in something outside the Basic Latin Block. In the
+// newly updated shortcut line it must use the keypress that triggered
+// it as a shortcut back to where it started - even if that leaves
+// several earlier-numbered function keys unused.
+//
+// Use of any non function key clears uniConvActive.
+// So now I have the rules for a function key when uniConvActove is set.
+//
+//    Undo the conversion that the previous function key press had
+//    made.
+//    If this was the same key as previously used then clear state and
+//    done.
+//    Regenerate shortcut line and use the new keypress for a different
+//    conversion.
+//
+// OR is startedFromCodepoint was set then
+//    if same key as before cycle through all the names for the
+//    original character
+//    If different key then and it identifies a shortcut then use that.
+//    different key with no current meaning: do the name cycle but
+//    make this new key the "current" one.
+
+
+
+// If uniConvActive is set then the first thing to do will be to
+//      remove replacement_text
+//      insert word_text
+//      recreate shortcut line
+//      if new key = previous one then done. set uniconvActive to false.
+//      else replace as for new key.
+//
+// First keystoke and character ahead of cursor is a named character.
+
+
+
+void R4::function_key()
+{   int fnum = command_character - TAG_FN - KEY_F(1) + 1;
+    uint32_t ch = function_key_action[fnum];
+    if (ch == -1U)
+    {   beep();
+        return;
+    }
+    logprint("use character %x\n", (int)ch);
+// I need to think about the consequences of several function key presses
+// in a row...
+}
+
+
+
 void R4::convert(string32& line, int& x)
 {   display("start of convert ", line, "x = ", x);
     if (uniConvActive)
@@ -644,18 +714,6 @@ void R4::unicodeConvert()
 
 void R4::cmd_unicodeConvert()
 {   convert(cmd_line, cmd_cx);
-}
-
-void R4::function_key()
-{   int fnum = command_character - TAG_FN - KEY_F(1) + 1;
-    uint32_t ch = function_key_action[fnum];
-    if (ch == -1U)
-    {   beep();
-        return;
-    }
-    logprint("use character %x\n", (int)ch);
-// I need to think about the consequences of several function key presses
-// in a row...
 }
 
 // end of uniconv.cpp

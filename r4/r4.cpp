@@ -160,6 +160,8 @@ R4::R4(const std::string& filename) : filename(filename)
     logprint("most messy stuff set up\n");
     uniConvActive = false;
     getmaxyx(stdscr, height, width);
+    left_margin = 0;
+    right_margin = width - 6;
     wx = wy = cx = cy = 0;
     last_lexed_line = -1;
     columnMode = false;
@@ -174,8 +176,6 @@ R4::R4(const std::string& filename) : filename(filename)
         markCol[i] = -1;
     }
     cmd_active = false;
-    left_margin = 0;
-    right_margin = width - 6;
     tab_width = 8;
     top_lines = nullptr;
     overwriteMode = false;
@@ -976,6 +976,9 @@ void R4::renderScreen()
 // It is always possible that the user re-sized the windows, so measure
 // its size each time I render.
     getmaxyx(stdscr, height, width);
+// If the user had reset these I should let their version remain, I suspect!
+    left_margin = 0;
+    right_margin = width - 6;
     cursorx = 0; // This should be set to a proper value when I render the
                  // line that has the cursor on it. 
     for (int y = 0; y < height-2; y++)
@@ -1063,10 +1066,25 @@ void R4::renderScreen()
 // I also want to set the bottom line to info about possible consequences
 // of pressing function keys.
     x = 0;
-    for (auto c : shortcut_line())
-        put_wch(height-1, x, c, fg_pale_yellow);
-    while (x < width)
-        put_wch(height-1, x, ' ', fg_white);
+    string32 sc1, sc2;
+    shortcut_line(sc1, sc2);
+    if (sc2.length() == 0)
+    {   for (auto c : sc1)
+            put_wch(height-1, x, c, fg_pale_yellow);
+        while (x < width)
+            put_wch(height-1, x, ' ', fg_white);
+    }
+    else
+    {   for (auto c : sc1)
+            put_wch(height-2, x, c, fg_pale_yellow);
+        while (x < width)
+            put_wch(height-2, x, ' ', fg_white);
+        for (auto c : sc2)
+            put_wch(height-1, x, c, fg_pale_yellow);
+        while (x < width)
+            put_wch(height-1, x, ' ', fg_white);
+    }
+
 
 
 // ...
@@ -1092,10 +1110,12 @@ bool comes_before(const char* u, string32 v, size_t n)
     return false;
 }
 
-string32 R4::shortcut_line()
-{   for (int i=1; i<=12; i++)
+void R4::shortcut_line(string32& line1, string32& line2)
+{   line1 = line2 = L("");
+    for (int i=1; i<=12; i++)
         function_key_action[i] = -1U;
     string32 r = L("");
+    string32 r1 = L("");
     int counter = 0;
     string32 line = cmd_active ? cmd_line : buffer[cy];
     size_t x = cmd_active ? cmd_cx : cx;
@@ -1184,7 +1204,13 @@ logprint("function key %d => %.8x\n", (int)counter, (int)ch);
         }
         context.erase(0, 1);
     }
-// The layout used here is based on having an 80-character wide screen.
+// It may be that all the shortcuts will fit on one line. Judge that first.
+    int scwidth = 6*counter - 2;
+    if (counter >= 10) scwidth += counter-9;
+    bool twolines = (scwidth >= width-1);
+// If my windows is at least 75 wide I can fit all shortcuts on one line.
+// If the window is less wide and if I have many options I will split
+// into two lines with 6 options in each.
     for (int i=1; i<=counter; i++)
     {   if (i > 9)
         {   r.push_back('1');
@@ -1195,7 +1221,8 @@ logprint("function key %d => %.8x\n", (int)counter, (int)ch);
         r.push_back(' ');
         ch = function_key_action[i];
         uint32_t w = codepoints.lookup(ch);
-logprint("!!! ch=%.8x   w = %.8x\n", ch, w);
+        bool wide = wcwidth(ch) == 2;
+logprint("!!! ch=%.8x   w = %.8x wide = %d\n", ch, w, wcwidth(ch));
         if ((w & 0x80000000) != 0)
         {   cchar_t cch;
             std::memset(&cch, 0, sizeof(cch));
@@ -1210,12 +1237,23 @@ logprint("!!! ch=%.8x   w = %.8x\n", ch, w);
             ch = lookup_composite(cch);
         }
         r.push_back(ch);
-        if (i != counter)
+        if (twolines && i == 6)
+        {   r1 = r;
+            r = L("");
+        }
+        else if (i != counter)
         {   r.push_back(' ');
-            r.push_back(' ');
+            if (!wide) r.push_back(' ');
         }
     }
-    return r;
+    if (twolines)
+    {   line1 = r1;
+        line2 = r;
+    }
+    else
+    {   line1 = r;
+        line2 = L("");
+    }
 }
 
 // The selection block is invalid either if one of its endpoints is
@@ -1646,6 +1684,9 @@ void R4::scroll_page_up()
 // window while it is in use, but to the extent to which it does I
 // will try to cope.
     getmaxyx(stdscr, height, width);
+// If the user had reset these I should let their version remain, I suspect!
+    left_margin = 0;
+    right_margin = width - 6;
     int moveby = height-1;
 // If scrolling down would bring the bottom of the screen beyond the
 // end of the buffer then do not move so far. Ie the furthest you can scroll
@@ -1674,6 +1715,9 @@ void R4::scroll_page_up()
 
 void R4::scroll_page_down()
 {   getmaxyx(stdscr, height, width);
+// If the user had reset these I should let their version remain, I suspect!
+    left_margin = 0;
+    right_margin = width - 6;
     int moveby = height-1;
     if (moveby > wy)
     {   wy = 0;
@@ -1689,6 +1733,9 @@ void R4::scroll_page_down()
 void R4::scroll_up()
 {   int x, height;
     getmaxyx(stdscr, height, x);
+// If the user had reset these I should let their version remain, I suspect!
+    left_margin = 0;
+    right_margin = width - 6;
     if (wy < buffer.size()-height-2)
     {   wy++;
         if (cy < buffer.size()-1) cy++;

@@ -45,6 +45,7 @@
 #include <codecvt>
 #include <fstream>
 #include <iostream>
+#include <format>
 #include <cstdlib>
 #include <cstdio>    
 #include <cctype>
@@ -173,7 +174,7 @@ public:
     int prompt_length;
     uint32_t function_key_action[13];
     void function_key();
-    string32 shortcut_line();
+    void shortcut_line(string32& sc1, string32& sc2);
     bool cmd_process(uint32_t ch);
 
 
@@ -659,8 +660,8 @@ inline void display(const char* label, string32 s, bool inner=false)
     for (auto c : s)
     {   if (c < ' ') logprint("^%c", c | 0x40);
         else if (c < 0x7e) logprint("%c", c);
-        else  if (c <= 0x0000ffff) logprint("U+%04.4x", c);
-        else  if (c <= 0x0010ffff) logprint("U+%06.6x", c);
+        else  if (c <= 0x0000ffff) logprint("U+%4.4x", c);
+        else  if (c <= 0x0010ffff) logprint("U+%6.6x", c);
         else
         {   logprint("{%.8x:", c);
             cchar_t ww = ccharmap[c];
