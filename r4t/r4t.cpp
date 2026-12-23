@@ -219,6 +219,7 @@ enum intercept
 {   NONE = 0,
     LEFT,
     RIGHT,
+    F0,
     F1,           F2,           F3,           F4,
     F5,           F6,           F7,           F8,
     F9,           F10,          F11,          F12,
@@ -275,38 +276,38 @@ private:
         {   const char* bytes;
             intercept code;
         } lookup_table[] =
-        {   {"\x1bOP",      F1},       {"\x1bOP;2",    shiftF1}, 
-            {"\x1bOQ",      F2},       {"\x1bOQ;2",    shiftF2},
-            {"\x1bOR",      F3},       {"\x1bOR;2",    shiftF3},
-            {"\x1bOS",      F4},       {"\x1bOS;2",    shiftF4},
-            {"\x1b[11~",    F1},       {"\x1b[11~;2",  shiftF1},
-            {"\x1b[12~",    F2},       {"\x1b[12~;2",  shiftF2},
-            {"\x1b[13~",    F3},       {"\x1b[13~;2",  shiftF3},
-            {"\x1b[14~",    F4},       {"\x1b[14~;2",  shiftF4},
-            {"\x1b[15~",    F5},       {"\x1b[15~;2",  shiftF5},
-            {"\x1b[17~",    F6},       {"\x1b[17~;2",  shiftF6},
-            {"\x1b[18~",    F7},       {"\x1b[18~;2",  shiftF7},
-            {"\x1b[19~",    F8},       {"\x1b[19~;2",  shiftF8},
-            {"\x1b[20~",    F9},       {"\x1b[20~;2",  shiftF9},
-            {"\x1b[21~",    F10},      {"\x1b[21~;2",  shiftF10},
-            {"\x1b[23~",    F11},      {"\x1b[23~;2",  shiftF11},
-            {"\x1b[24~",    F12},      {"\x1b[24~;2",  shiftF12},  
-            {"\x1bOP;5",    ctrlF1},   {"\x1bOP;6",    shiftctrlF1}, 
-            {"\x1bOQ;5",    ctrlF2},   {"\x1bOQ;6",    shiftctrlF2},
-            {"\x1bOR;5",    ctrlF3},   {"\x1bOR;6",    shiftctrlF3},
-            {"\x1bOS;5",    ctrlF4},   {"\x1bOS;6",    shiftctrlF4},
-            {"\x1b[11~;5",  ctrlF1},   {"\x1b[11~;6",  shiftctrlF1},
-            {"\x1b[12~;5",  ctrlF2},   {"\x1b[12~;6",  shiftctrlF2},
-            {"\x1b[13~;5",  ctrlF3},   {"\x1b[13~;6",  shiftctrlF3},
-            {"\x1b[14~;5",  ctrlF4},   {"\x1b[14~;6",  shiftctrlF4},
-            {"\x1b[15~;5",  ctrlF5},   {"\x1b[15~;6",  shiftctrlF5},
-            {"\x1b[17~;5",  ctrlF6},   {"\x1b[17~;6",  shiftctrlF6},
-            {"\x1b[18~;5",  ctrlF7},   {"\x1b[18~;6",  shiftctrlF7},
-            {"\x1b[19~;5",  ctrlF8},   {"\x1b[19~;6",  shiftctrlF8},
-            {"\x1b[20~;5",  ctrlF9},   {"\x1b[20~;6",  shiftctrlF9},
-            {"\x1b[21~;5",  ctrlF10},  {"\x1b[21~;6",  shiftctrlF10},
-            {"\x1b[23~;5",  ctrlF11},  {"\x1b[23~;6",  shiftctrlF11},
-            {"\x1b[24~;5",  ctrlF12},  {"\x1b[24~;6",  shiftctrlF12}
+        {   {"\x1bOP",      F1},       {"\x1b[1;2P",   shiftF1}, 
+            {"\x1bOQ",      F2},       {"\x1b[1;2Q",   shiftF2},
+            {"\x1bOR",      F3},       {"\x1b[1;2R",   shiftF3},
+            {"\x1bOS",      F4},       {"\x1b[1;2S",   shiftF4},
+            {"\x1b[11~",    F1},       {"\x1b[11;2~",  shiftF1},
+            {"\x1b[12~",    F2},       {"\x1b[12;2~",  shiftF2},
+            {"\x1b[13~",    F3},       {"\x1b[13;2~",  shiftF3},
+            {"\x1b[14~",    F4},       {"\x1b[14;2~",  shiftF4},
+            {"\x1b[15~",    F5},       {"\x1b[15;2~",  shiftF5},
+            {"\x1b[17~",    F6},       {"\x1b[17;2~",  shiftF6},
+            {"\x1b[18~",    F7},       {"\x1b[18;2~",  shiftF7},
+            {"\x1b[19~",    F8},       {"\x1b[19;2~",  shiftF8},
+            {"\x1b[20~",    F9},       {"\x1b[20;2~",  shiftF9},
+            {"\x1b[21~",    F10},      {"\x1b[21;2~",  shiftF10},
+            {"\x1b[23~",    F11},      {"\x1b[23;2~",  shiftF11},
+            {"\x1b[24~",    F12},      {"\x1b[24;2~",  shiftF12},  
+            {"\x1b[1;5P",   ctrlF1},   {"\x1b[1;6P",   shiftctrlF1}, 
+            {"\x1b[1;5Q",   ctrlF2},   {"\x1b[1;6Q",   shiftctrlF2},
+            {"\x1b[1;5R",   ctrlF3},   {"\x1b[1;6R",   shiftctrlF3},
+            {"\x1b[1;5S",   ctrlF4},   {"\x1b[1;6S",   shiftctrlF4},
+            {"\x1b[11;5~",  ctrlF1},   {"\x1b[11:6~",  shiftctrlF1},
+            {"\x1b[12;5~",  ctrlF2},   {"\x1b[12:6~",  shiftctrlF2},
+            {"\x1b[13;5~",  ctrlF3},   {"\x1b[13:6~",  shiftctrlF3},
+            {"\x1b[14;5~",  ctrlF4},   {"\x1b[14:6~",  shiftctrlF4},
+            {"\x1b[15;5~",  ctrlF5},   {"\x1b[15:6~",  shiftctrlF5},
+            {"\x1b[17;5~",  ctrlF6},   {"\x1b[17:6~",  shiftctrlF6},
+            {"\x1b[18;5~",  ctrlF7},   {"\x1b[18:6~",  shiftctrlF7},
+            {"\x1b[19;5~",  ctrlF8},   {"\x1b[19:6~",  shiftctrlF8},
+            {"\x1b[20;5~",  ctrlF9},   {"\x1b[20:6~",  shiftctrlF9},
+            {"\x1b[21;5~",  ctrlF10},  {"\x1b[21:6~",  shiftctrlF10},
+            {"\x1b[23;5~",  ctrlF11},  {"\x1b[23:6~",  shiftctrlF11},
+            {"\x1b[24;5~",  ctrlF12},  {"\x1b[24:6~",  shiftctrlF12}
         };
 
         for (auto w : lookup_table)
@@ -336,27 +337,35 @@ private:
 // When Fn is pressed I will want to transmit delkey[n] deletes followed
 // by everything in the string funkey[n].
 
-    int delkey[13] =
-    {   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    int delkey[4*12+1] =
+    {   0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     };
 
-    std::string funkey[13] =
+    std::string funkey[4*12+1] =
     {   "unused",
-        "\xce\xb1",
-        "\xce\xb2",
-        "\xce\xb3",
-        "\xce\xb4",
-        "\xce\xb5",
-        "\xce\xb6",
-        "\xce\xb7",
-        "\xce\xb8",
-        "\xce\xb9",
-        "\xce\xba",
-        "\xce\xbb",
-        "\xce\xbc"
+
+        "\xce\xb1", "\xce\xb2", "\xce\xb3", "\xce\xb4",
+        "\xce\xb5", "\xce\xb6", "\xce\xb7", "\xce\xb8",
+        "\xce\xb9", "\xce\xba", "\xce\xbb", "\xce\xbc",
+
+        "\xce\x91", "\xce\x92", "\xce\x93", "\xce\x94",
+        "\xce\x95", "\xce\x96", "\xce\x97", "\xce\x98",
+        "\xce\x99", "\xce\x9a", "\xce\x9b", "\xce\x9c",
+
+        "\xce\xb1", "\xce\xb2", "\xce\xb3", "\xce\xb4",
+        "\xce\xb5", "\xce\xb6", "\xce\xb7", "\xce\xb8",
+        "\xce\xb9", "\xce\xba", "\xce\xbb", "\xce\xbc",
+
+        "\xce\x91", "\xce\x92", "\xce\x93", "\xce\x94",
+        "\xce\x95", "\xce\x96", "\xce\x97", "\xce\x98",
+        "\xce\x99", "\xce\x9a", "\xce\x9b", "\xce\x9c"
     };
 
-    void render_status()
+    void render_shortcut()
     {   struct winsize ws;
         ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
 // ws now has fields:
@@ -369,9 +378,9 @@ private:
 //
 // 1. Save current cursor position
 // 2. Move to bottom row, column 1
-// 3. Clear line, print status
+// 3. Clear line, print shortcut
 // 4. Restore cursor position
-        std::string status;
+        std::string shortcut;
         int len = 0;
         std::string next_gap = "";
         for (int i=1; i<=12; i++)
@@ -405,7 +414,7 @@ private:
             next += funkey[i];
             len += flen;
             if (len >= ws.ws_col) break;
-            status += next;
+            shortcut += next;
 // If funkey[i] is a string that will only use a single column then I will
 // use an extra space here - noting that some Unicode characters are of
 // width 2 and there can also be combinations of base characters and
@@ -416,7 +425,7 @@ private:
         std::string cmd = "\x1b[s"; // Save cursor
         cmd += "\x1b[" + std::to_string(ws.ws_row) + ";1H"; // Move to bottom
         cmd += "\x1b[2K"; // Clear line
-        cmd += status;
+        cmd += shortcut;
         cmd += "\x1b[u"; // Restore cursor
         xwrite(STDOUT_FILENO, cmd.data(), cmd.size());
     }
@@ -425,7 +434,7 @@ private:
     {   if (funkey[n].length() == 0) return;
         for (int i=0; i<delkey[n]; i++)
             xwrite(pty_fd, "\7f", 1);
-        xwrite(pty_fd, funkey[n].c_str(), funkey[2].size());
+        xwrite(pty_fd, funkey[n].c_str(), funkey[n].size());
     }
 
 public:
@@ -462,8 +471,6 @@ public:
 
         while (true)
         {   int status;
-// It is possible that ^Z to suspend the child task would lead to this
-// detecting a change of status and hence editing!
             pid_t rval = waitpid(pid, &status, WNOHANG);
             if (rval > 0) break;   // child has terminated
             int ret = poll(fds, 2, -1);
@@ -485,11 +492,30 @@ public:
                         {
                         case NONE:
                             break;
-                        case F1:  case F2:  case F3:  case F4:
-                        case F5:  case F6:  case F7:  case F8:
-                        case F9:  case F10: case F11: case F12:
-                             process_funkey(intercepted - F1 + 1);
+                        case F1: case F2:  case F3: case F4:
+                        case F5: case F6:  case F7: case F8:
+                        case F9: case F10: case F11:case F12:
+                        case shiftF1:      case shiftF2:
+                        case shiftF3:      case shiftF4:
+                        case shiftF5:      case shiftF6:
+                        case shiftF7:      case shiftF8:
+                        case shiftF9:      case shiftF10:
+                        case shiftF11:     case shiftF12:
+                        case ctrlF1:       case ctrlF2:
+                        case ctrlF3:       case ctrlF4:
+                        case ctrlF5:       case ctrlF6:
+                        case ctrlF7:       case ctrlF8:
+                        case ctrlF9:       case ctrlF10:
+                        case ctrlF11:      case ctrlF12:
+                        case shiftctrlF1:  case shiftctrlF2:
+                        case shiftctrlF3:  case shiftctrlF4:
+                        case shiftctrlF5:  case shiftctrlF6:
+                        case shiftctrlF7:  case shiftctrlF8:
+                        case shiftctrlF9:  case shiftctrlF10:
+                        case shiftctrlF11: case shiftctrlF12:
+                             process_funkey(intercepted - F0);
                             break;
+
 
                         case LEFT:
                         case RIGHT:
@@ -519,7 +545,7 @@ public:
                 {   shadow.insert(std::string((char*)buf, n));
                     xwrite(pty_fd, (char*)buf, n);
                 }
-                render_status();
+                render_shortcut();
             }
 
 // --- HANDLE PTY (Output -> Screen) ---
@@ -529,7 +555,7 @@ public:
                 if (n <= 0) break;
 // Simply pass the bytes through to the real terminal
                 xwrite(STDOUT_FILENO, out_buf, n);
-                render_status();
+                render_shortcut();
             }
         }
 
