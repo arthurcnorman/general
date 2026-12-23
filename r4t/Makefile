@@ -53,6 +53,7 @@ ASMFILES=$(SOURCES:.cpp=.s) $(LOOKUP:.cpp=.s)
 
 $(pre)-r4t$(post):	$(OBJECTS)
 	$(CXX) $(CXXFLAGS) $(OBJECTS) -lutil -o $(pre)-r4t$(post)
+	ln -s -f $(pre)-r4t$(post) r4t
 
 $(SOURCES:.cpp=.$(pre)$(post).o):	%.$(pre)$(post).o:	 %.cpp r4t.h cuckoo.h
 	$(CXX) $(CXXFLAGS) -c $< -o $@
