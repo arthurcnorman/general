@@ -169,14 +169,14 @@ void to_utf8(uint32_t ch, char*& p)
         *p++ = 0x80 | (ch & 0x3f);
     }
     else if (ch <= 0xffff)
-    {   *p++ = 0xe0 | ((ch >> 12) & 0x1f);
-        *p++ = 0x80 | ((ch >> 6) & 0x1f);
+    {   *p++ = 0xe0 | ((ch >> 12) & 0x0f);
+        *p++ = 0x80 | ((ch >> 6) & 0x3f);
         *p++ = 0x80 | (ch & 0x3f);
     }
     else if (ch <= 0x10ffff)
-    {   *p++ = 0xf0 | ((ch >> 18) & 0x1f);
-        *p++ = 0x80 | ((ch >> 12) & 0x1f);
-        *p++ = 0x80 | ((ch >> 6) & 0x1f);
+    {   *p++ = 0xf0 | ((ch >> 18) & 0x07);
+        *p++ = 0x80 | ((ch >> 12) & 0x3f);
+        *p++ = 0x80 | ((ch >> 6) & 0x3f);
         *p++ = 0x80 | (ch & 0x3f);
     }
     else *p++ = '?'; // Not in Unicode range
