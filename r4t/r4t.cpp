@@ -70,6 +70,7 @@
 
 // $Id$
 
+#if 0
 #include <iostream>
 #include <fstream>
 #include <cwchar>
@@ -85,27 +86,35 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <signal.h>
+#endif
 
-#include "cuckoo.h"
+#include "r4t.h"
 
 #ifdef DEBUG
-std::ofstream logg("log.log");
-#endif // DEBUG
 
-// Report on whether a codepoint is one that modifies the previous
-// characters rather than being a regular spacing characters of itself.
+FILE* logfile = std::fopen("log.log", "w");
 
-inline constexpr bool is_combining(int32_t ch)
-{   uint32_t w = codepoints.lookup(ch);
-    if (w == -1U || (w & 0x80000000) == 0) return false;
-    return true;
+void logprintf(const char* format, ...)
+{   va_list args;
+    va_start(args, format);
+    std::vfprintf(logfile, format, args);
+    va_end(args); 
 }
+
+#else
+
+void logprintf(const char* format, ...)
+{
+}
+
+#endif // DEBUG
 
 // The following will return 2 for characters that take up two spaces
 // on the line:
 // int wcwidth(uint32_t codepoint): width of display for character.
 
 
+#if 0
 // Derives a 32-bit code from a sequence of utf8 encoded characters.
 // If the input is malformed it returns -1 and it could then be out of step
 // for further bytes.
@@ -149,6 +158,7 @@ inline constexpr uint32_t utf8_getc(const char*& b)
     }
     else return  -1;                // illegal utf8 for extra big code.
 }
+#endif
 
 // Writes some bytes to the char array
 
@@ -217,8 +227,7 @@ public:
 
 enum intercept
 {   NONE = 0,
-    LEFT,
-    RIGHT,
+    LEFT,         RIGHT,
     F0,
     F1,           F2,           F3,           F4,
     F5,           F6,           F7,           F8,
@@ -259,11 +268,13 @@ private:
 
         if (seq == std::vector<unsigned char> {0x1b, '[', 'D'})
         {   shadow.move_cursor(-1);
+            shortcut_line();
             intercepted = LEFT;
             return true;
         }
         if (seq == std::vector<unsigned char> {0x1b, '[', 'C'})
         {   shadow.move_cursor(1);
+            shortcut_line();
             intercepted = RIGHT;
             return true;
         }
@@ -365,6 +376,177 @@ private:
         "\xce\x99", "\xce\x9a", "\xce\x9b", "\xce\x9c"
     };
 
+#if 1
+
+    bool comes_before(std::string u, const char* v, size_t n)
+    {   for (int i=0; i<n; i++)
+            if (u[i] != v[i]) return u[i] < v[i];
+        return false;
+    }
+
+    bool comes_before(const char* u, std::string v, size_t n)
+    {   for (int i=0; i<n; i++)
+            if (u[i] != v[i]) return u[i] < v[i];
+        return false;
+    }
+
+// Given a string check whether it denotes a textual
+// representation of some Unicode character. I have some lists of
+// character names and also allow 4 or 6-gigit hex values where
+// digits beyond '9' must be given in lower case, i.e. a-f not A-F.
+
+// I have lookup_user_name as a separate function because I want to
+// do a complete search there before considering other options.
+
+    uint32_t lookup_user_name(std::string s1)
+    {
+#if 0
+User-provided names are not yet implemented. And thet will want to map
+names onto more or less arbitrary utf-8 sequences rather than the codepoints
+shown here.
+        if (user_names.count(s1) != 0)
+        {   uint32_t ch = user_names[s1];
+// If the name I find is just the character itself I will reject the match.
+// This arises because there can be entries like "A = 0x41" in the tables.
+            if (s1.length() == 1 && ch == s1[0]) return -1U;
+            else return ch;
+        }
+#endif
+        return -1U;
+    }
+
+    bool ishexnum(std::string s)
+    {   if (s.length() != 4 && s.length() != 6) return false;
+        for (auto ch : s)
+        {   if (!(('0' <= ch && ch <= '9') ||
+                  ('a' <= ch && ch <= 'f'))) return false;
+        }
+        return true;
+    }
+
+    uint32_t lookup_name(std::string s1)
+    {   uint32_t val = name_to_code(s1.c_str());
+        if (val != -1U)
+        {   if (s1.length() != 1 || val != s1[0]) return val;
+        }
+        if (ishexnum(s1))
+        {   int32_t val = std::stoi(s1, nullptr, 16);
+// I will disallow numbers that are either too large or that are in the
+// range of surrogates.
+            if (val > 0x0010ffff ||
+                (val >= 0xf800 && val <= 0xdfff)) return -1U;
+            return val;
+        }
+        return -1U;
+    }
+
+    std::string r4string(uint32_t ch)
+    {   char buff[16];
+        char* p = buff;
+        to_utf8(ch & 0x00ffffff, p);
+        *p = 0;
+        return std::string(buff);
+    }
+
+// Here shadow.buffer is a string of made up of the most recent
+// keystrokes with shadow.cursor indication a point within it.
+// Based on that propose some good things to do with the function keys.
+
+    void shortcut_line()
+    {   for (int i=1; i<=4*12; i++)
+        {   funkey[i] = "";
+            delkey[i] = 0;
+        }
+        int counter = 0;
+        std::string line = shadow.buffer;
+        int x = shadow.cursor;
+// I will search for amy words present in the shadow buffer ending at the
+// shadow cursor...
+        int i = 0;
+        std::string context = line.substr(i, x-i);
+// That has found the characters leading up to where the cursor is.
+// First see if there are any known character names immediately leading
+// up to the cursor.
+        std::string w = context;
+        logprintf("context for shortcut = %s\n", w.c_str());
+        uint32_t ch = 0;
+        while (w.length() != 0)
+        {   ch = lookup_user_name(w);
+            if (ch != -1U && counter < 12)   // Found an exact match
+            {   counter++;
+                funkey[counter] = r4string(ch);
+                delkey[counter] = w.length();
+            }
+            w.erase(0, 1);
+        }
+        w = context;
+        while (w.length() != 0)
+        {   logprintf("name for shortcut = %s\n", w.c_str());
+            ch = lookup_name(w);
+            if (ch != -1U && counter < 12)   // Found an exact match
+            {   counter++;
+                logprintf("Key %d bound to %d length %d\n",
+                          counter, (int)ch, (int)w.length());
+                funkey[counter] = r4string(ch);
+                delkey[counter] = w.length();
+            }
+            w.erase(0, 1);
+        }
+// I have now handled all the cases where a sequence of characters ahead
+// of the cursor are a full version of the name of a character. Now I will
+// look for cases where what we have is the prefix of a name. Here there
+// are two variable in play - how close to having completed a word I
+// and and how long that word is.
+        i = x - 8;
+        if (i < 0) i = 0;
+        context = line.substr(i, x-i);
+// Now context is the (up to) 8 characters before the cursor.
+        size_t len;
+        while ((len = context.length()) != 0 && counter < 12)
+        {   for (size_t len1=len+1; len1<10 && counter<12; len1++)
+            {   int start = codepoints.namelenp[len1];
+                int end   = codepoints.namelenp[len1+1]-1;
+// Now the names at codepoints.alphanames[j] for i on [start,end] are all
+// the ones with a length len1 - ie they can need another one or more
+// characters to become complete. They are listed in alphabetic order.
+// I want to trim down to just the ones (if any!) matching context. For
+// a first version I will use a linear scan, but later I can move to using
+// a binary chop to go rather faster. But there will be roughly between 200
+// and 500 candidates, so the linear search mnay well be good enough.
+                while (start <= end &&
+                       comes_before(codepoints.alphanames[start], context, len))
+                    start++;
+                while (start <= end &&
+                       comes_before(context, codepoints.alphanames[end], len))
+                    end--;
+                for (int j=start; j<=end; j++)
+                {
+    logprintf("prefix=%s length %d match is %s\n",
+            context.c_str(), (int)len, codepoints.alphanames[j]);
+                    std::string name = codepoints.alphanames[j];
+                    ch = lookup_user_name(name);
+                    if (ch == -1U) ch = lookup_name(name);
+                    if (ch == -1U) continue;
+                    uint32_t w = codepoints.lookup(ch);
+    logprintf("!!! ch=%.8x   w = %.8x\n", ch, w);
+                    if ((w & 0x80000000) != 0)
+                    {   // Maybe flag it to be coloured?
+                    }
+                    if (counter < 12)
+                    {   counter++;
+    logprintf("function key %d => %.8x\n", (int)counter, (int)ch);
+                        funkey[counter] = r4string(ch);
+                        delkey[counter] = context.length();
+                    }
+                }
+            }
+            context.erase(0, 1);
+        }
+    }
+
+
+#endif
+
     void render_shortcut()
     {   struct winsize ws;
         ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
@@ -438,6 +620,7 @@ private:
     }
 
 public:
+
     void run(char** argv)
     {
 // 1. Prepare PTY with one less row
@@ -527,22 +710,26 @@ public:
                     {
 // Unknown escape sequence, pass through and also clear the shadow buffer.
                         shadow.clear();
+                        shortcut_line();
                         xwrite(pty_fd, (char*)buf, n);
                     }
                 }
 // Handle Backspace
                 else if (buf[0] == 0x7f || buf[0] == 0x08)
                 {   shadow.erase(1);
+                    shortcut_line();
                     xwrite(pty_fd, "\x7f", 1);
                 }
 // Handle Enter
                 else if (buf[0] == '\r' || buf[0] == '\n')
                 {   shadow.clear();
+                    shortcut_line();
                     xwrite(pty_fd, buf, n);
                 }
 // Handle Normal Characters
                 else
                 {   shadow.insert(std::string((char*)buf, n));
+                    shortcut_line();
                     xwrite(pty_fd, (char*)buf, n);
                 }
                 render_shortcut();
@@ -580,7 +767,7 @@ int main(int argc, char** argv)
     cmd += "\x1b[2K";                                    // Clear line
     cmd += "\x1b[u";                                     // Restore cursor
     int r = write(STDOUT_FILENO, cmd.data(), cmd.size());
-
+    std::cout << "\n";
     return 0;
 }
 

@@ -41,91 +41,51 @@
 #include <unordered_map>
 #include <map>
 #include <filesystem>
-#include <locale>
-#include <codecvt>
 #include <fstream>
 #include <iostream>
+#include <iomanip>
 #include <format>
+#include <cstdarg>
 #include <cstdlib>
 #include <cstdio>    
 #include <cctype>
 #include <cuchar>
 #include <cwctype>
+#include <cwchar>
+#include <locale>
+#include <codecvt>
 #include <cstdlib>
-#include <cwchar>              // wcwidth() detects wide chars.
+#include <cstdint>
+#include <algorithm>
 #include <cassert>
+
 #include <unistd.h>
+#include <termios.h>
+#include <unistd.h>
+#include <pty.h>
+#include <poll.h>
+#include <sys/ioctl.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <signal.h>
 
 #include "cuckoo.h"
 
 using std::uint32_t;
 
-#ifdef DEBUG
-// This is a function to get around initialisation order issues for
-// static data.
-
-inline FILE* logfile()
-{   static FILE* ff = std::fopen("log.log", "w");
-    return ff;
-}
-
-#define logprint(...) \
-    do { fprintf(logfile(), __VA_ARGS__); fflush(logfile()); } while (false)
-
-#else // DEBUG
-
-#define logprint(...)
-
-#endif // DEBUG
-
 using glyphMap = std::unordered_map<std::string, uint32_t>;
-using cplxMap = std::unordered_map<uint32_t, cchar_t>;
 
-
-extern glyphMap user_names;
+//extern glyphMap user_names;
 extern std::multimap<uint32_t, const char*> user_decode;
 
-inline cplxMap ccharmap;
+// Note that some cases have some top bits set...
 
 inline uint32_t name_to_code(const char* name)
-{   uint32_t n = codepoints.lookup(name);
-    if (n == -1U) return n;
-    n &= 0x7fffffff;
-    int extra = 0;
-    switch (n & 0x0f000000)
-    {
-    default:
-        return n;
-    case macron_below:
-        extra = 0x0331;
-        break;
-    case double_low_line:
-        extra = 0x0333;
-        break;
-    case long_solidus:
-        extra = 0x0338;
-        break;
-    case long_vertical_bar:
-        extra = 0x20d2;
-        break;
-    case reverse_solidus:
-        extra = 0x20e5;
-        break;
-    case variation:
-        extra = 0xfe00;
-        break;
-    }
-    cchar_t cc;
-    std::memset(&cc, 0, sizeof(cc));
-    cc.chars[0] = n & 0xffff;
-    cc.chars[1] = extra;
-    cc.ext_color = fg_white;
-    cc.attr = 0;
-    return lookup_composite(cc);    
+{   return codepoints.lookup(name);
 }
 
-extern uint32_t lookup_user_name(string s);
-extern uint32_t lookup_name(string s);
+extern uint32_t lookup_user_name(std::string s);
+extern uint32_t lookup_name(std::string s);
 
 // This derives a 32-bit code from a sequence of utf8 encoded characters.
 // If the input is malformed it returns -1 and it could then be out of step
@@ -170,6 +130,7 @@ inline constexpr uint32_t utf8_getc(const char*& b)
     }
     else return  -1;                // illegal utf8 for extra big code.
 }
+
 
 // Report on whether a codepoint is one that modifies the previous
 // characters rather than being a regular spacing characters of itself.
