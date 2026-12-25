@@ -472,7 +472,7 @@ shown here.
         uint32_t ch = 0;
         while (w.length() != 0)
         {   ch = lookup_user_name(w);
-            if (ch != -1U && counter < 12)   // Found an exact match
+            if (ch != -1U && counter < 10/*12*/)   // Found an exact match
             {   counter++;
                 funkey[counter] = r4string(ch);
                 delkey[counter] = w.length();
@@ -483,7 +483,7 @@ shown here.
         while (w.length() != 0)
         {   logprintf("name for shortcut = %s\n", w.c_str());
             ch = lookup_name(w);
-            if (ch != -1U && counter < 12)   // Found an exact match
+            if (ch != -1U && counter < 10/*12*/)   // Found an exact match
             {   counter++;
                 logprintf("Key %d bound to %d length %d\n",
                           counter, (int)ch, (int)w.length());
@@ -502,8 +502,8 @@ shown here.
         context = line.substr(i, x-i);
 // Now context is the (up to) 8 characters before the cursor.
         size_t len;
-        while ((len = context.length()) != 0 && counter < 12)
-        {   for (size_t len1=len+1; len1<10 && counter<12; len1++)
+        while ((len = context.length()) != 0 && counter < 10/*12*/)
+        {   for (size_t len1=len+1; len1<10 && counter<10/*12*/; len1++)
             {   int start = codepoints.namelenp[len1];
                 int end   = codepoints.namelenp[len1+1]-1;
 // Now the names at codepoints.alphanames[j] for i on [start,end] are all
@@ -532,7 +532,7 @@ shown here.
                     if ((w & 0x80000000) != 0)
                     {   // Maybe flag it to be coloured?
                     }
-                    if (counter < 12)
+                    if (counter < 10/*12*/)
                     {   counter++;
     logprintf("function key %d => %.8x\n", (int)counter, (int)ch);
                         funkey[counter] = r4string(ch);
@@ -565,7 +565,7 @@ shown here.
         std::string shortcut;
         int len = 0;
         std::string next_gap = "";
-        for (int i=1; i<=12; i++)
+        for (int i=1; i<=10/*12*/; i++)
         {   std::string next = next_gap;
             if (i > 9) next += '1';
             next += '0' + (i%10);
@@ -615,7 +615,7 @@ shown here.
     void process_funkey(int n)
     {   if (funkey[n].length() == 0) return;
         for (int i=0; i<delkey[n]; i++)
-            xwrite(pty_fd, "\7f", 1);
+            xwrite(pty_fd, "\x08", 1);
         xwrite(pty_fd, funkey[n].c_str(), funkey[n].size());
     }
 
