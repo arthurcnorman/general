@@ -6,28 +6,36 @@
 # My name is Arthur and when slurred that turns into arfur and thus
 # into r4. The resulting name is short and easy to type.
 
+ifneq ($(CLANG),)
+CXX=clang++ -std=c++23 -fconstexpr-steps=0 -fno-color-diagnostics 
+pre=clang
+else
 
-# Setting up the static data about Unicode uses a significant amount of
-# compile-time processing so I need to override the default limits on that.
-# Also I find that coloured diagnostic output makes inspection of log
-# files harder in some cases, so I switch that off.
+ifneq ($(MINGW32),)
 
-ifeq ($(OS),Windows_NT)
+# There is an ugly issue for me here. On my WoA 
+
 CXX=x86_64-w64-mingw32-g++ -std=c++23 -fconstexpr-ops-limit=10000000000 \
 	-fdiagnostics-color=never
+pre=win
 else
-CXX=clang++ -std=c++23 -fconstexpr-steps=0 -fno-color-diagnostics 
-#CXX=g++ std=c++23 -fconstexpr-ops-limit=10000000000 -fdiagnostics-color=never
+# Otherwise use gcc
+pre=gcc
+
+CXX=g++ -std=c++23 -fconstexpr-ops-limit=10000000000 -fdiagnostics-color=never
+endif
 endif
 
-CXXFLAGS=-O0 -g -DDEBUG=1 $(X)
+ifneq ($(RELEASE),)
+CXXFLAGS=-O3
+post=
+else
+CXXFLAGS=-O0 -g -DDEBUG=1
+post=-debug
+endif
 
 .PHONY:	all
-all:	r4
-
-.PHONE:	release
-release:	CXXFLAGS += -O3 -g0 -UDEBUG
-release:	r4
+all:	$(pre)-r4$(post)
 
 # The distinction between SOURCES and LOOKUP is that SOURCES are the
 # files with genuine code and that depends on r4.h. LOOKUP just sets up
@@ -44,20 +52,20 @@ DATA =		adobe.names combining.names html.names my.names \
 		tex.names unicode.names
 
 
-OBJECTS=$(SOURCES:.cpp=.o) $(LOOKUP:.cpp=.o)
+OBJECTS=$(SOURCES:.cpp=.$(pre)$(post).o) $(LOOKUP:.cpp=.$(pre)$(post).o)
 ASMFILES=$(SOURCES:.cpp=.s) $(LOOKUP:.cpp=.s)
 
 
-r4:	$(OBJECTS)
-	$(CXX) $(CXXFLAGS) $(OBJECTS) -l ncursesw -o r4
+$(pre)-r4$(post):	$(OBJECTS)
+	$(CXX) $(CXXFLAGS) $(OBJECTS) -l ncursesw -o $(pre)-r4$(post)
 
-testcode:	testcode.cpp codepoints.o
-	$(CXX) $(CXXFLAGS) -O0 -g testcode.cpp codepoints.o -o testcode
+$(pre)-testcode$(post):	testcode.cpp codepoints.$(pre)$(post).o
+	$(CXX) $(CXXFLAGS) -O0 -g testcode.cpp codepoints.$(pre)$(post).o -o $(pre)-testcode$(post)
 
-$(SOURCES:.cpp=.o):	%.o:	 %.cpp r4.h cuckoo.h
+$(SOURCES:.cpp=.$(pre)$(post).o):	%.$(pre)$(post).o:	 %.cpp r4.h cuckoo.h
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(LOOKUP:.cpp=.o):	%.o:	 %.cpp $(DATA) cuckoo.h
+$(LOOKUP:.cpp=.$(pre)$(post).o):	%.$(pre)$(post).o:	 %.cpp $(DATA) cuckoo.h
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # In a .s file I do not want debug tables etc.
@@ -67,31 +75,8 @@ $(SOURCES:.cpp=.s):	%.s:	 %.cpp r4.h cuckoo.h
 $(LOOKUP:.cpp=.s):	%.s:	 %.cpp -UDEBUG $(DATA) cuckoo.h
 	$(CXX) $(CXXFLAGS) -S -O3 -g0 $< -o $@
 
-
-# If I am NOT building on Windows I will attempt a cross-build for that
-# world, using ".obj" as suffix for object files and ".exe" for the
-# executable. This will only work if you have the ncurses library with its
-# header files etc installed on the platform you are working on, and on
-# Linux it looks as if that generally needs ncurses to be cross-built
-# from source.
-
-ifneq ($(OS),Windows NT)
-
-WOBJECTS=$(SOURCES:.cpp=.obj) $(LOOKUP:.cpp=.obj)
-
-r4.exe:	$(WOBJECTS)
-	x86_64-w64-mingw32-g++ $(CXXFLAGS) $(WOBJECTS) -l ncursesw -o r4.exe
-
-$(SOURCES:.cpp=.obj):	%.obj:	%.cpp r4.h cuckoo.h
-	x86_64-w64-mingw32-g++ $(CXXFLAGS) -c $< -o $@
-
-$(LOOKUP:.cpp=.obj):	%.obj:	 %.cpp $(DATA) cuckoo.h
-	x86_64-w64-mingw32-g++ $(CXXFLAGS) -c $< -o $@
-
-endif
-
 clean:
-	rm -f *.o *.exe r4 *.tgz *.bak* *.old* *.tmp*
+	rm -f *.$(pre)$(post).o *.exe r4 *.tgz *.bak* *.$(pre)$(post).old* *.tmp*
 
 
 r4.tgz:	Makefile r4.h $(SOURCES) $(LOOKUP) $(DATA)
@@ -104,6 +89,6 @@ r4.tgz:	Makefile r4.h $(SOURCES) $(LOOKUP) $(DATA)
 generated.cpp:	./generate
 	./generate
 
-./generate:	generate.cpp codepoints.o
-	$(CXX) $(CXXFLAGS) generate.cpp codepoints.o -o generate
+./generate:	generate.cpp codepoints.$(pre)$(post).o
+	$(CXX) $(CXXFLAGS) generate.cpp codepoints.$(pre)$(post).o -o generate
 

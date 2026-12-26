@@ -31,6 +31,10 @@
 
 // $Id$
 
+#ifndef _XOPEN_SOURCE
+#define _XOPEN_SOURCE 1
+#endif // _XOPEN_SOURCE
+
 #include <string>
 #include <vector>
 #include <unordered_set>
@@ -41,15 +45,15 @@
 #include <codecvt>
 #include <fstream>
 #include <iostream>
+#include <format>
 #include <cstdlib>
 #include <cstdio>    
 #include <cctype>
 #include <cuchar>
 #include <cwctype>
 #include <cstdlib>
-#include <cwctype>
+#include <cwchar>              // wcwidth() detects wide chars.
 #include <cassert>
-
 #include <unistd.h>
 
 #include "cuckoo.h"
@@ -170,7 +174,7 @@ public:
     int prompt_length;
     uint32_t function_key_action[13];
     void function_key();
-    string32 shortcut_line();
+    void shortcut_line(string32& sc1, string32& sc2);
     bool cmd_process(uint32_t ch);
 
 
@@ -417,7 +421,7 @@ extern std::multimap<uint32_t, const char*> user_decode;
 inline cplxMap ccharmap;
 
 inline uint32_t lookup_composite(cchar_t cc)
-{   uint32_t hash = 0;
+{   uint32_t hash = cc.ext_color + (cc.attr<<16);
 #ifdef DEBUG
 //  logprint("lookup composite %x %x %x\n",
 //                     cc.chars[0], cc.chars[1], cc.chars[2]);
@@ -453,6 +457,8 @@ inline uint32_t lookup_composite(cchar_t cc)
         bool match = true;
         for (int i=0; i<CCHARW_MAX; i++)
             if (cc.chars[i] != w.chars[i]) match = false;
+        if (cc.ext_color != w.ext_color ||
+            cc.attr != w.attr) match = false;
         if (match) return hash;        // found because already present.
 // The leading character in the cchar_t should be a spacing character
 // and I might as well use that as the stride when I probe the hash
@@ -497,6 +503,8 @@ inline uint32_t name_to_code(const char* name)
     std::memset(&cc, 0, sizeof(cc));
     cc.chars[0] = n & 0xffff;
     cc.chars[1] = extra;
+    cc.ext_color = fg_white;
+    cc.attr = 0;
     return lookup_composite(cc);    
 }
 
@@ -537,7 +545,7 @@ inline constexpr std::string S(string32 a)
         {
 // Here I have a "complex character" which I have hidden away as a
 // cchar_t entry as defined by ncurses. That contains a sequence of
-// wide characters that I must render.
+// wide characters that I must render. Here I lose color information.
             assert (ccharmap.count(c) != 0);
             cchar_t cc = ccharmap[c];
             for (auto c1 : cc.chars)
@@ -652,8 +660,8 @@ inline void display(const char* label, string32 s, bool inner=false)
     for (auto c : s)
     {   if (c < ' ') logprint("^%c", c | 0x40);
         else if (c < 0x7e) logprint("%c", c);
-        else  if (c <= 0x0000ffff) logprint("U+%04.4x", c);
-        else  if (c <= 0x0010ffff) logprint("U+%06.6x", c);
+        else  if (c <= 0x0000ffff) logprint("U+%4.4x", c);
+        else  if (c <= 0x0010ffff) logprint("U+%6.6x", c);
         else
         {   logprint("{%.8x:", c);
             cchar_t ww = ccharmap[c];
