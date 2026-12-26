@@ -70,24 +70,6 @@
 
 // $Id$
 
-#if 0
-#include <iostream>
-#include <fstream>
-#include <cwchar>
-#include <iomanip>
-#include <string>
-#include <vector>
-#include <algorithm>
-#include <termios.h>
-#include <unistd.h>
-#include <pty.h>
-#include <poll.h>
-#include <sys/ioctl.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <signal.h>
-#endif
-
 #include "r4t.h"
 
 #ifdef DEBUG
@@ -113,52 +95,6 @@ void logprintf(const char* format, ...)
 // on the line:
 // int wcwidth(uint32_t codepoint): width of display for character.
 
-
-#if 0
-// Derives a 32-bit code from a sequence of utf8 encoded characters.
-// If the input is malformed it returns -1 and it could then be out of step
-// for further bytes.
-
-inline constexpr uint32_t utf8_getc(const char*& b)
-{   int c = *b++ & 0xff, c1;
-    if (c < 0x80) return c;       // Basic Latin block
-    else if (c < 0xc0) return -1; // illegal continuation byte
-    else if (c < 0xe0)            // 2 bytes
-    {   c1 = *b++ & 0xff;
-        if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
-        c = (c & 0x1f)<<6 | (c1 & 0x3f);
-        if (c < 0x80) return -1;  // redundant representation
-        else return c;
-    }
-    else if (c < 0xf0)            // 3 bytes
-    {   c1 = *b++ & 0xff;
-        if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
-        c = (c & 0x1f)<<6 | (c1 & 0x3f);
-        c1 = *b++ & 0xff;
-        if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
-        c = c<<6 | (c1 & 0x3f);
-        if (c < 0x7ff) return -1;  // redundant representation
-        if (c >= 0xd000 && c <= 0xdfff) return -1;
-                                   // surrogate pairs not allowed here.
-        else return c;
-    }
-    else if (c < 0xf8)            // 4 bytes
-    {   c1 = *b++ & 0xff;
-        if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
-        c = (c & 0x1f)<<6 | (c1 & 0x3f);
-        c1 = *b++ & 0xff;
-        if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
-        c = c<<6 | (c1 & 0x3f);
-        c1 = *b++ & 0xff;
-        if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
-        c = c<<6 | (c1 & 0x3f);
-        if (c < 0xffff) return -1;  // redundant representation
-        if (c > 0x10ffff) return -1;
-        else return c;
-    }
-    else return  -1;                // illegal utf8 for extra big code.
-}
-#endif
 
 // Writes some bytes to the char array
 
@@ -468,7 +404,7 @@ shown here.
         uint32_t ch = 0;
         while (w.length() != 0)
         {   ch = lookup_user_name(w);
-            if (ch != -1U && counter < 10/*12*/)   // Found an exact match
+            if (ch != -1U && counter < 12)   // Found an exact match
             {   counter++;
                 funkey[counter] = r4string(ch);
                 delkey[counter] = w.length();
@@ -479,7 +415,7 @@ shown here.
         while (w.length() != 0)
         {   logprintf("name for shortcut = %s\n", w.c_str());
             ch = lookup_name(w);
-            if (ch != -1U && counter < 10/*12*/)   // Found an exact match
+            if (ch != -1U && counter < 12)   // Found an exact match
             {   counter++;
                 logprintf("Key %d bound to %d length %d\n",
                           counter, (int)ch, (int)w.length());
@@ -498,8 +434,8 @@ shown here.
         context = line.substr(i, x-i);
 // Now context is the (up to) 8 characters before the cursor.
         size_t len;
-        while ((len = context.length()) != 0 && counter < 10/*12*/)
-        {   for (size_t len1=len+1; len1<10 && counter<10/*12*/; len1++)
+        while ((len = context.length()) != 0 && counter < 12)
+        {   for (size_t len1=len+1; len1<10 && counter<12; len1++)
             {   int start = codepoints.namelenp[len1];
                 int end   = codepoints.namelenp[len1+1]-1;
 // Now the names at codepoints.alphanames[j] for i on [start,end] are all
@@ -528,7 +464,7 @@ shown here.
                     if ((w & 0x80000000) != 0)
                     {   // Maybe flag it to be coloured?
                     }
-                    if (counter < 10/*12*/)
+                    if (counter < 12)
                     {   counter++;
     logprintf("function key %d => %.8x\n", (int)counter, (int)ch);
                         funkey[counter] = r4string(ch);
@@ -558,10 +494,11 @@ shown here.
 // 2. Move to bottom row, column 1
 // 3. Clear line, print shortcut
 // 4. Restore cursor position
+logprintf("About to render shortcut line\n");
         std::string shortcut;
         int len = 0;
         std::string next_gap = "";
-        for (int i=1; i<=10/*12*/; i++)
+        for (int i=1; i<=12; i++)
         {   std::string next = next_gap;
             if (i > 9) next += '1';
             next += '0' + (i%10);
@@ -578,7 +515,9 @@ shown here.
             const char* p = funkey[i].c_str();
             int flen = 0;
             uint32_t ch;
-            while ((ch = utf8_getc(p)) > 0)
+// utf8_getc() might return -1 for illegal utf-8 input.
+logprintf("utf8 sequence %x %x %x %x\n", p[0], p[1], p[2], p[3]);
+            while ((int32_t)(ch = utf8_getc(p)) > 0)
             {   if (is_combining(ch))
                 {   if (flen == 0)
                     {   next += ' ';
@@ -587,10 +526,15 @@ shown here.
                 }
                 else if (wcwidth(ch) == 2) flen += 2;
                 else flen++;
+                logprintf("width of character %x = %d wcwidth says %d\n",
+                    (int)ch, flen, wcwidth(ch));
             }
-            len = next.length();
+logprintf("terminating result from utf8_getc() = %x = %d\n", (int)ch, (int)ch);
+logprintf("next = '%s'\n", next.c_str());
+            len += next.length();
             next += funkey[i];
             len += flen;
+logprintf("flen=%d so len=%d with next='%s'\n", flen, len, next.c_str());
             if (len >= ws.ws_col) break;
             shortcut += next;
 // If funkey[i] is a string that will only use a single column then I will
@@ -752,6 +696,7 @@ int main(int argc, char** argv)
     {   std::cerr << "Usage: " << argv[0] << " <command> [args...]\n";
         return 1;
     }
+    setlocale(LC_CTYPE, "");
     TerminalProxy proxy;
     proxy.run(argv + 1);
 // I am liable to have stuff on the bottom row of the screen and I want to

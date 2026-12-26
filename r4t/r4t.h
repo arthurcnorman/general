@@ -32,7 +32,7 @@
 // $Id: d5097a39735e771ba5fbe345cb446886534b27ec $
 
 #ifndef _XOPEN_SOURCE
-#define _XOPEN_SOURCE 1
+#define _XOPEN_SOURCE 700
 #endif // _XOPEN_SOURCE
 
 #include <string>
@@ -61,6 +61,7 @@
 
 #include <unistd.h>
 #include <termios.h>
+#include <locale.h>
 #include <unistd.h>
 #include <pty.h>
 #include <poll.h>
@@ -105,7 +106,7 @@ inline constexpr uint32_t utf8_getc(const char*& b)
     else if (c < 0xf0)            // 3 bytes
     {   c1 = *b++;
         if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
-        c = (c & 0x1f)<<6 | (c1 & 0x3f);
+        c = (c & 0x0f)<<6 | (c1 & 0x3f);
         c1 = *b++;
         if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
         c = c<<6 | (c1 & 0x3f);
@@ -117,7 +118,7 @@ inline constexpr uint32_t utf8_getc(const char*& b)
     else if (c < 0xf8)            // 4 bytes
     {   c1 = *b++;
         if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
-        c = (c & 0x1f)<<6 | (c1 & 0x3f);
+        c = (c & 0x07)<<6 | (c1 & 0x3f);
         c1 = *b++;
         if ((c1 & 0xc0) != 0x80) return -1; // continuation byte needed.
         c = c<<6 | (c1 & 0x3f);
@@ -128,7 +129,7 @@ inline constexpr uint32_t utf8_getc(const char*& b)
         if (c > 0x10ffff) return -1;
         else return c;
     }
-    else return  -1;                // illegal utf8 for extra big code.
+    else return -1;                 // illegal utf8 for extra big code.
 }
 
 
